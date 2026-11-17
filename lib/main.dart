@@ -1,121 +1,218 @@
 import 'package:flutter/material.dart';
+import 'package:taptrack/core/theme/app_theme.dart';
+import 'package:taptrack/data/db/app_database.dart';
+import 'package:taptrack/data/models/models.dart';
+import 'package:taptrack/data/repositories/taptrack_repository.dart';
+import 'package:taptrack/services/auth/pin_lock_service.dart';
+import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
+import 'package:taptrack/ui/screens/home_screen.dart';
+import 'package:taptrack/ui/screens/onboarding_screen.dart';
+import 'package:taptrack/ui/screens/pdfs_screen.dart';
+import 'package:taptrack/ui/screens/scanner_screen.dart';
+import 'package:taptrack/ui/screens/schedule_screen.dart';
+import 'package:taptrack/ui/screens/settings_screen.dart';
+import 'package:taptrack/ui/screens/student_digital_id_screen.dart';
+import 'package:taptrack/ui/shell/main_shell.dart';
+import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
 
-void main() {
-  runApp(const MyApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final database = await AppDatabase.openDefault();
+  final repository = TapTrackRepository(database);
+  final pinLockService = PinLockService();
+  final nfcService = AndroidNfcService();
+
+  runApp(
+    TapTrackApp(
+      repository: repository,
+      pinLockService: pinLockService,
+      nfcService: nfcService,
+    ),
+  );
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+/// Root TapTrack Flutter widget coordinating theme, PIN lock, and active mode.
+class TapTrackApp extends StatefulWidget {
+  const TapTrackApp({
+    super.key,
+    required this.repository,
+    required this.pinLockService,
+    required this.nfcService,
+  });
 
-  // This widget is the root of your application.
+  final TapTrackRepository repository;
+  final PinLockService pinLockService;
+  final NfcScannerService nfcService;
+
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
-    );
+  State<TapTrackApp> createState() => _TapTrackAppState();
+}
+
+class _TapTrackAppState extends State<TapTrackApp> {
+  ThemeMode _themeMode = ThemeMode.system;
+  bool _loading = true;
+  AppRole? _role;
+  Professor? _professor;
+  Student? _student;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreState();
   }
-}
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
+  Future<void> _restoreState() async {
+    final role = await widget.pinLockService.getActiveRole();
+    final prof = await widget.repository.getActiveProfessor();
+    Student? student;
+    final profileId = await widget.pinLockService.getActiveProfileId();
+    if (role == AppRole.student && profileId != null) {
+      final rows = await widget.repository.db.raw.query(
+        'students',
+        where: 'id = ? AND deleted_at IS NULL',
+        whereArgs: [profileId],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        final r = rows.first;
+        student = Student(
+          id: r['id'] as String,
+          srCode: r['sr_code'] as String,
+          fullName: r['full_name'] as String,
+          program: r['program'] as String,
+          nfcUid: r['nfc_uid'] as String?,
+          nfcUidHash: r['nfc_uid_hash'] as String?,
+          createdAt: DateTime.parse(r['created_at'] as String),
+          updatedAt: DateTime.parse(r['updated_at'] as String),
+        );
+      }
+    }
+    if (!mounted) return;
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      _role = role;
+      _professor = prof;
+      _student = student;
+      _loading = false;
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
+  Future<void> _launchScanner(BuildContext navContext, Course? course) async {
+    final prof = _professor;
+    if (prof == null || course == null) return;
+    await Navigator.of(navContext).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ScannerScreen(
+          repository: widget.repository,
+          professor: prof,
+          course: course,
+          nfcService: widget.nfcService,
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+
+  Future<void> _switchToStudentMode(BuildContext navContext) async {
+    final existing = await widget.repository.findStudentBySrCode('00-00000');
+    final demoStudent =
+        existing ??
+        await widget.repository.saveLocalStudentProfile(
+          srCode: '00-00000',
+          fullName: 'Juan A. Dela Cruz',
+          program: 'BS Computer Science',
+        );
+    await widget.pinLockService.setActiveRole(AppRole.student);
+    await widget.pinLockService.setActiveProfileId(demoStudent.id);
+    if (!mounted) return;
+    setState(() {
+      _role = AppRole.student;
+      _student = demoStudent;
+    });
+  }
+
+  Future<void> _switchToProfessorMode(BuildContext navContext) async {
+    final hasPin = await widget.pinLockService.hasPin();
+    if (!hasPin || _professor == null) {
+      await widget.pinLockService.clearSessionState();
+      if (!mounted) return;
+      setState(() => _role = null);
+      return;
+    }
+
+    if (!navContext.mounted) return;
+    final ok = await PinPromptDialog.verifyWithDialog(
+      navContext,
+      widget.pinLockService,
+    );
+    if (ok && mounted) {
+      await widget.pinLockService.setActiveRole(AppRole.professor);
+      setState(() => _role = AppRole.professor);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'TapTrack',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: _themeMode,
+      home: Builder(
+        builder: (homeContext) {
+          if (_loading) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+
+          if (_role == AppRole.student && _student != null) {
+            return StudentDigitalIdScreen(
+              student: _student!,
+              onSwitchToProfessor: () => _switchToProfessorMode(homeContext),
+            );
+          }
+
+          if (_role == AppRole.professor && _professor != null) {
+            final prof = _professor!;
+            return MainShell(
+              repository: widget.repository,
+              pinLockService: widget.pinLockService,
+              nfcService: widget.nfcService,
+              professor: prof,
+              onLaunchScanner: (c) => _launchScanner(homeContext, c),
+              homeTabBuilder: (ctx, refresh, launch) => HomeScreen(
+                repository: widget.repository,
+                professor: prof,
+                onCoursesChanged: refresh,
+                onStartAttendance: (c) => launch(c),
+              ),
+              scheduleTabBuilder: (ctx, refresh, launch) => ScheduleScreen(
+                repository: widget.repository,
+                professor: prof,
+                onScheduleChanged: refresh,
+                onStartAttendance: (c) => launch(c),
+              ),
+              pdfsTabBuilder: (ctx, _) => PdfsScreen(
+                repository: widget.repository,
+                professor: prof,
+              ),
+              settingsTabBuilder: (ctx, _) => SettingsScreen(
+                repository: widget.repository,
+                pinLockService: widget.pinLockService,
+                professor: prof,
+                themeMode: _themeMode,
+                onThemeModeChanged: (m) => setState(() => _themeMode = m),
+                onSwitchToStudentMode: () => _switchToStudentMode(homeContext),
+              ),
+            );
+          }
+
+          return OnboardingScreen(
+            repository: widget.repository,
+            pinLockService: widget.pinLockService,
+            onCompleted: (_, _) => _restoreState(),
+          );
+        },
       ),
     );
   }

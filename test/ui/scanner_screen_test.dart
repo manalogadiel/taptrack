@@ -1,0 +1,148 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:taptrack/core/theme/app_theme.dart';
+import 'package:taptrack/data/db/app_database.dart';
+import 'package:taptrack/data/models/models.dart';
+import 'package:taptrack/data/repositories/taptrack_repository.dart';
+import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
+import 'package:taptrack/ui/screens/scanner_screen.dart';
+import 'package:taptrack/ui/widgets/pvc_id_card_3d.dart';
+
+void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfiNoIsolate;
+  });
+
+  group('PvcIdCard3D & ScannerScreen', () {
+    late AppDatabase db;
+    late TapTrackRepository repo;
+    late MockNfcService mockNfc;
+    late Professor prof;
+    late Course course;
+
+    setUp(() async {
+      db = await AppDatabase.openInMemory();
+      repo = TapTrackRepository(db);
+      mockNfc = MockNfcService();
+      prof = await repo.saveProfessor(
+        name: 'Prof. Elena Santos',
+        department: 'CICS',
+        pinHash: 'salt:hash',
+      );
+      course = await repo.createCourse(
+        professorId: prof.id,
+        code: 'CS 3103',
+        section: 'Sec A',
+        title: 'Operating Systems',
+      );
+    });
+
+    tearDown(() async {
+      await db.close();
+    });
+
+    testWidgets('PvcIdCard3D displays official BatStateU placeholder face', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: const Scaffold(
+            body: Center(
+              child: PvcIdCard3D(glowState: ScannerGlowState.waiting),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('BATANGAS STATE UNIVERSITY'), findsOneWidget);
+      expect(find.text('The National Engineering University'), findsOneWidget);
+      expect(find.text('JUAN A.\nDELA CRUZ'), findsOneWidget);
+      expect(find.text('BS Computer Science'), findsOneWidget);
+      expect(find.text('00-00000'), findsOneWidget);
+      expect(find.text('www.batstate-u.edu.ph'), findsOneWidget);
+    });
+
+    testWidgets('ScannerScreen handles known NFC tap and Day 1 Quick Register', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 2200);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+
+      // Seed one pre-enrolled student ("Maria Clara") in this course via a closed earlier session
+      final preStart = DateTime.now().subtract(const Duration(days: 1));
+      final preSession = await repo.startSession(course.id, startedAt: preStart);
+      await repo.registerAndCheckInNfc(
+        sessionId: preSession.id,
+        courseId: course.id,
+        nfcUid: '04:AA:BB:CC',
+        srCode: '24-10002',
+        fullName: 'Maria Clara',
+        program: 'BS Computer Science',
+        at: preStart,
+      );
+      await repo.closeSession(preSession.id, closedAt: preStart);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: ScannerScreen(
+            repository: repo,
+            professor: prof,
+            course: course,
+            nfcService: mockNfc,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('scanner_back_btn')), findsOneWidget);
+      expect(find.text('CS 3103 • Sec A'), findsOneWidget);
+      expect(find.text('0 / 1'), findsOneWidget);
+      expect(find.byKey(const Key('scanner_status_dot')), findsOneWidget);
+      expect(find.text('Waiting for ID tap...'), findsOneWidget);
+      expect(find.byKey(const Key('scanner_qr_btn')), findsOneWidget);
+      expect(find.byKey(const Key('scanner_manual_btn')), findsOneWidget);
+      expect(find.byKey(const Key('scanner_end_session_btn')), findsOneWidget);
+
+      // Tap known student card
+      mockNfc.emitTap('04:AA:BB:CC');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Scanned — Marked Present'), findsOneWidget);
+      expect(find.text('1 / 1'), findsOneWidget);
+      expect(find.text('Maria Clara'), findsOneWidget);
+      expect(find.textContaining('24-10002'), findsOneWidget);
+      // 3D PVC card retains placeholder identity
+      expect(find.text('JUAN A.\nDELA CRUZ'), findsOneWidget);
+
+      // Tap unknown NFC UID -> Day 1 registration modal
+      mockNfc.emitTap('04:99:88:77');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Unregistered Card'), findsOneWidget);
+      expect(find.byKey(const Key('quick_reg_sr_field')), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('quick_reg_sr_field')),
+        '24-10009',
+      );
+      await tester.enterText(
+        find.byKey(const Key('quick_reg_name_field')),
+        'Jose Rizal',
+      );
+      await tester.enterText(
+        find.byKey(const Key('quick_reg_prog_field')),
+        'BS Computer Science',
+      );
+      await tester.tap(find.byKey(const Key('quick_reg_submit_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Jose Rizal'), findsOneWidget);
+      expect(find.text('2 / 2'), findsOneWidget);
+    });
+  });
+}

@@ -1,0 +1,234 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:taptrack/core/theme/app_theme.dart';
+import 'package:taptrack/data/db/app_database.dart';
+import 'package:taptrack/data/models/models.dart';
+import 'package:taptrack/data/repositories/taptrack_repository.dart';
+import 'package:taptrack/services/auth/pin_lock_service.dart';
+import 'package:taptrack/ui/screens/course_folder_screen.dart';
+import 'package:taptrack/ui/screens/home_screen.dart';
+import 'package:taptrack/ui/screens/pdfs_screen.dart';
+import 'package:taptrack/ui/screens/schedule_screen.dart';
+import 'package:taptrack/ui/screens/settings_screen.dart';
+
+void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfiNoIsolate;
+  });
+
+  group('Home, Schedule, Course Folder, PDFs & Settings screens', () {
+    late AppDatabase db;
+    late TapTrackRepository repo;
+    late PinLockService pinLock;
+    late Professor prof;
+
+    setUp(() async {
+      db = await AppDatabase.openInMemory();
+      repo = TapTrackRepository(db);
+      pinLock = PinLockService(store: InMemoryKeyValueStore());
+      await pinLock.setPin('1234');
+      prof = await repo.saveProfessor(
+        name: 'Prof. Elena Santos',
+        department: 'CICS',
+        pinHash: 'salt:hash',
+      );
+    });
+
+    tearDown(() async {
+      await db.close();
+    });
+
+    testWidgets('HomeScreen renders Course Folders and multi-row Today Overview', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 2200);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.reset);
+
+      final today = DateTime(2026, 11, 18, 9, 0); // Wednesday
+      final c1 = await repo.createCourse(
+        professorId: prof.id,
+        code: 'CS 3103',
+        section: 'Sec A',
+        title: 'Operating Systems',
+        colorToken: FolderColorToken.cobalt,
+      );
+      final c2 = await repo.createCourse(
+        professorId: prof.id,
+        code: 'IT 2201',
+        section: 'Sec B',
+        title: 'Networking',
+        colorToken: FolderColorToken.coral,
+      );
+
+      await repo.addSchedule(
+        courseId: c1.id,
+        dayOfWeek: today.weekday,
+        startTime: '08:30',
+        endTime: '10:00',
+        room: 'Lab 304',
+      );
+      await repo.addSchedule(
+        courseId: c2.id,
+        dayOfWeek: today.weekday,
+        startTime: '13:30',
+        endTime: '15:00',
+        room: 'Rm 202',
+      );
+
+      final s1 = await repo.startSession(c1.id, startedAt: today);
+      await repo.registerAndCheckInNfc(
+        sessionId: s1.id,
+        courseId: c1.id,
+        nfcUid: '04:01:02:03',
+        srCode: '24-10001',
+        fullName: 'Juan A. Dela Cruz',
+        program: 'BSCS',
+        at: today,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: HomeScreen(
+              repository: repo,
+              professor: prof,
+              onCoursesChanged: () {},
+              onStartAttendance: (_) async {},
+              todayClock: () => today,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Course Folders'), findsNWidgets(2));
+      expect(find.text('CS 3103 • Sec A'), findsNWidgets(2));
+      expect(find.text('IT 2201 • Sec B'), findsNWidgets(2));
+      expect(find.text('Add New'), findsOneWidget);
+      expect(find.text("Today's Overview"), findsOneWidget);
+      expect(find.text('Present'), findsNWidgets(2));
+      expect(find.text('8:30 AM'), findsOneWidget);
+      expect(find.text('1:30 PM'), findsOneWidget);
+      expect(find.text('Offline Ready'), findsNothing);
+    });
+
+    testWidgets('ScheduleScreen imports Schediel JSON and launches attendance', (
+      tester,
+    ) async {
+      final wednesday = DateTime(2026, 11, 18, 8, 0);
+      Course? launchedCourse;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: ScheduleScreen(
+              repository: repo,
+              professor: prof,
+              clock: () => wednesday,
+              onStartAttendance: (course) async {
+                launchedCourse = course;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('schediel_import_btn')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('schediel_import_input')),
+        '[{"courseCode":"CS 3103","section":"Sec A","title":"Operating Systems","day":"Wed","startTime":"08:30","endTime":"10:00","room":"Lab 304"}]',
+      );
+      await tester.tap(find.byKey(const Key('schediel_import_submit')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('CS 3103 • Sec A'), findsWidgets);
+
+      final startBtn = find.byKey(const Key('schedule_start_attendance_btn'));
+      await tester.ensureVisible(startBtn);
+      await tester.tap(startBtn);
+      await tester.pumpAndSettle();
+
+      expect(launchedCourse?.code, 'CS 3103');
+    });
+
+    testWidgets('CourseFolderScreen, PdfsScreen & SettingsScreen render core workflows', (
+      tester,
+    ) async {
+      final c1 = await repo.createCourse(
+        professorId: prof.id,
+        code: 'CS 3103',
+        section: 'Sec A',
+        title: 'Operating Systems',
+      );
+      final s1 = await repo.startSession(c1.id);
+      await repo.registerAndCheckInNfc(
+        sessionId: s1.id,
+        courseId: c1.id,
+        nfcUid: '04:01:02:03',
+        srCode: '24-10001',
+        fullName: 'Juan A. Dela Cruz',
+        program: 'BSCS',
+      );
+      await repo.closeSession(s1.id);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: CourseFolderScreen(
+            repository: repo,
+            professor: prof,
+            course: c1,
+            onStartAttendance: (_) async {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('CS 3103 • Sec A'), findsOneWidget);
+      await tester.tap(find.text('Students'));
+      await tester.pumpAndSettle();
+      expect(find.text('Juan A. Dela Cruz'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: PdfsScreen(repository: repo, professor: prof),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Attendance PDFs'), findsOneWidget);
+      expect(find.text('CS 3103 • Sec A'), findsOneWidget);
+
+      ThemeMode? changedTheme;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: SettingsScreen(
+              repository: repo,
+              pinLockService: pinLock,
+              professor: prof,
+              themeMode: ThemeMode.dark,
+              onThemeModeChanged: (mode) => changedTheme = mode,
+              onSwitchToStudentMode: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Prof. Elena Santos'), findsOneWidget);
+      await tester.tap(find.text('Light'));
+      expect(changedTheme, ThemeMode.light);
+    });
+  });
+}

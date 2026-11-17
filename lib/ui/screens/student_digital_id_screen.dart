@@ -1,0 +1,171 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:taptrack/core/theme/app_theme.dart';
+import 'package:taptrack/data/models/models.dart';
+import 'package:taptrack/services/qr/qr_token_codec.dart';
+
+/// Displays a student's offline HMAC-rotating Digital ID QR code.
+class StudentDigitalIdScreen extends StatefulWidget {
+  const StudentDigitalIdScreen({
+    super.key,
+    required this.student,
+    required this.onSwitchToProfessor,
+    this.clock,
+  });
+
+  final Student student;
+  final VoidCallback onSwitchToProfessor;
+  final DateTime Function()? clock;
+
+  @override
+  State<StudentDigitalIdScreen> createState() => _StudentDigitalIdScreenState();
+}
+
+class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
+  Timer? _ticker;
+  late String _token;
+  late int _secondsRemaining;
+  late int _lastBucket;
+
+  DateTime _now() => (widget.clock ?? DateTime.now)();
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshToken();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      _refreshToken();
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  void _refreshToken() {
+    final now = _now();
+    final epochSec = now.toUtc().millisecondsSinceEpoch ~/ 1000;
+    final bucket = epochSec ~/ 30;
+    final remaining = 30 - (epochSec % 30);
+
+    setState(() {
+      _lastBucket = bucket;
+      _secondsRemaining = remaining;
+      _token = QrTokenCodec.encode(
+        srCode: widget.student.srCode,
+        fullName: widget.student.fullName,
+        program: widget.student.program,
+        nfcUid: widget.student.nfcUid,
+        now: now,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Digital ID',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  TextButton.icon(
+                    key: const Key('switch_to_professor_btn'),
+                    onPressed: widget.onSwitchToProfessor,
+                    icon: const Icon(Icons.lock_outline_rounded, size: 18),
+                    label: const Text('Professor Mode'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: tt.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: tt.surfaceElevated,
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      widget.student.fullName,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${widget.student.srCode} • ${widget.student.program}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: tt.textSecondary, fontSize: 13),
+                    ),
+                    const SizedBox(height: 24),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: QrImageView(
+                        data: _token,
+                        version: QrVersions.auto,
+                        size: 210,
+                        backgroundColor: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: _secondsRemaining / 30,
+                        minHeight: 5,
+                        backgroundColor: tt.surfaceHighest,
+                        valueColor: AlwaysStoppedAnimation<Color>(tt.accent),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Token #$_lastBucket • Refreshes in ${_secondsRemaining}s',
+                      style: TextStyle(
+                        color: tt.textSecondary,
+                        fontSize: 12,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              Center(
+                child: Text(
+                  'Present this QR code to your professor if NFC is unavailable.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: tt.textMuted, fontSize: 12.5),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

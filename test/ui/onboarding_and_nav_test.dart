@@ -1,0 +1,196 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:taptrack/core/theme/app_theme.dart';
+import 'package:taptrack/data/db/app_database.dart';
+import 'package:taptrack/data/models/models.dart';
+import 'package:taptrack/data/repositories/taptrack_repository.dart';
+import 'package:taptrack/services/auth/pin_lock_service.dart';
+import 'package:taptrack/ui/screens/onboarding_screen.dart';
+import 'package:taptrack/ui/screens/student_digital_id_screen.dart';
+import 'package:taptrack/ui/widgets/floating_bottom_nav.dart';
+import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
+
+void main() {
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfiNoIsolate;
+  });
+
+  group('Onboarding, PIN Lock, Student ID & Floating Bottom Nav', () {
+    late AppDatabase db;
+    late TapTrackRepository repo;
+    late PinLockService pinLock;
+
+    setUp(() async {
+      db = await AppDatabase.openInMemory();
+      repo = TapTrackRepository(db);
+      pinLock = PinLockService(store: InMemoryKeyValueStore());
+    });
+
+    tearDown(() async {
+      await db.close();
+    });
+
+    testWidgets('completes Professor Mode onboarding with 4-digit PIN setup', (
+      tester,
+    ) async {
+      AppRole? completedRole;
+      String? completedId;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: OnboardingScreen(
+            repository: repo,
+            pinLockService: pinLock,
+            onCompleted: (role, id) {
+              completedRole = role;
+              completedId = id;
+            },
+          ),
+        ),
+      );
+
+      expect(find.text('Professor Mode'), findsOneWidget);
+      expect(find.text('Student Mode'), findsOneWidget);
+
+      await tester.tap(find.text('Professor Mode'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('prof_name_field')),
+        'Prof. Elena Santos',
+      );
+      await tester.enterText(
+        find.byKey(const Key('prof_dept_field')),
+        'CICS',
+      );
+      await tester.enterText(
+        find.byKey(const Key('prof_pin_field')),
+        '1234',
+      );
+
+      final submitFinder = find.byKey(const Key('complete_onboarding_btn'));
+      await tester.ensureVisible(submitFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(submitFinder);
+      await tester.pumpAndSettle();
+
+      expect(completedRole, AppRole.professor);
+      expect(completedId, isNotNull);
+      expect(await pinLock.verifyPin('1234'), isTrue);
+      final savedProf = await repo.getActiveProfessor();
+      expect(savedProf?.name, 'Prof. Elena Santos');
+    });
+
+    testWidgets('PinPromptDialog rejects wrong PIN and accepts valid PIN', (
+      tester,
+    ) async {
+      await pinLock.setPin('4321');
+      bool? verifiedResult;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    verifiedResult = await PinPromptDialog.verifyWithDialog(
+                      context,
+                      pinLock,
+                    );
+                  },
+                  child: const Text('Unlock'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Unlock'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('pin_prompt_input')), '0000');
+      await tester.tap(find.byKey(const Key('pin_prompt_submit')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Incorrect 4-digit PIN'), findsOneWidget);
+      expect(verifiedResult, isNull);
+
+      await tester.enterText(find.byKey(const Key('pin_prompt_input')), '4321');
+      await tester.tap(find.byKey(const Key('pin_prompt_submit')));
+      await tester.pumpAndSettle();
+
+      expect(verifiedResult, isTrue);
+    });
+
+    testWidgets('StudentDigitalIdScreen renders student info and switch action', (
+      tester,
+    ) async {
+      var switched = false;
+      final now = DateTime(2026, 11, 18, 9, 0);
+      final student = Student(
+        id: 'stu-1',
+        srCode: '24-10001',
+        fullName: 'Juan A. Dela Cruz',
+        program: 'BS Computer Science',
+        nfcUid: '04:AA:BB:CC',
+        createdAt: now,
+        updatedAt: now,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: StudentDigitalIdScreen(
+            student: student,
+            onSwitchToProfessor: () => switched = true,
+          ),
+        ),
+      );
+
+      expect(find.text('Juan A. Dela Cruz'), findsOneWidget);
+      expect(find.text('24-10001 • BS Computer Science'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('switch_to_professor_btn')));
+      expect(switched, isTrue);
+    });
+
+    testWidgets('FloatingBottomNav renders all 4 tabs and center NFC trigger', (
+      tester,
+    ) async {
+      NavTab? tappedTab;
+      var scanTapped = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: FloatingBottomNav(
+                activeTab: NavTab.home,
+                onSelectTab: (tab) => tappedTab = tab,
+                onScanTap: () => scanTapped = true,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Schedule'), findsOneWidget);
+      expect(find.text('PDFs'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
+
+      await tester.tap(find.text('Schedule'));
+      expect(tappedTab, NavTab.schedule);
+
+      await tester.tap(find.byKey(const Key('nav_center_nfc_btn')));
+      expect(scanTapped, isTrue);
+    });
+  });
+}

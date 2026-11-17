@@ -329,3 +329,23 @@ class SessionSummary {
   final int absentCount;
   final int enrolledCount;
 }
+
+class SchedielDraft {
+  const SchedielDraft({
+    required this.courseCode,
+    required this.section,
+    required this.courseTitle,
+    required this.dayOfWeek,
+    required this.startTime,
+    required this.endTime,
+    required this.room,
+  });
+
+  final String courseCode;
+  final String section;
+  final String courseTitle;
+  final int dayOfWeek;
+  final String startTime;
+  final String endTime;
+  final String room;
+}

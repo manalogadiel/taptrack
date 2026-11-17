@@ -1,0 +1,92 @@
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:taptrack/core/utils/pin_hasher.dart';
+import 'package:taptrack/data/models/models.dart';
+
+/// Storage abstraction so auth preferences can use secure storage or test doubles.
+abstract class KeyValueStore {
+  Future<String?> read(String key);
+  Future<void> write(String key, String value);
+  Future<void> delete(String key);
+}
+
+class InMemoryKeyValueStore implements KeyValueStore {
+  final Map<String, String> _values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => _values[key];
+
+  @override
+  Future<void> write(String key, String value) async {
+    _values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    _values.remove(key);
+  }
+}
+
+class SecureKeyValueStore implements KeyValueStore {
+  SecureKeyValueStore([FlutterSecureStorage? storage])
+    : _storage = storage ?? const FlutterSecureStorage();
+
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<String?> read(String key) => _storage.read(key: key);
+
+  @override
+  Future<void> write(String key, String value) =>
+      _storage.write(key: key, value: value);
+
+  @override
+  Future<void> delete(String key) => _storage.delete(key: key);
+}
+
+/// Manages local professor 4-digit PIN lock and active profile role state.
+class PinLockService {
+  PinLockService({KeyValueStore? store})
+    : _store = store ?? SecureKeyValueStore();
+
+  static const _pinHashKey = 'taptrack.professor.pin_hash';
+  static const _activeRoleKey = 'taptrack.active.role';
+  static const _activeProfileIdKey = 'taptrack.active.profile_id';
+
+  final KeyValueStore _store;
+
+  Future<bool> hasPin() async {
+    final stored = await _store.read(_pinHashKey);
+    return stored != null && stored.isNotEmpty;
+  }
+
+  Future<void> setPin(String pin) async {
+    final hashed = PinHasher.hashPin(pin);
+    await _store.write(_pinHashKey, hashed);
+  }
+
+  Future<bool> verifyPin(String pin) async {
+    final stored = await _store.read(_pinHashKey);
+    if (stored == null || stored.isEmpty) return false;
+    return PinHasher.verifyPin(pin, stored);
+  }
+
+  Future<void> clearPin() => _store.delete(_pinHashKey);
+
+  Future<void> setActiveRole(AppRole role) =>
+      _store.write(_activeRoleKey, role.storageValue);
+
+  Future<AppRole?> getActiveRole() async {
+    final raw = await _store.read(_activeRoleKey);
+    return AppRole.fromStorage(raw);
+  }
+
+  Future<void> setActiveProfileId(String id) =>
+      _store.write(_activeProfileIdKey, id);
+
+  Future<String?> getActiveProfileId() => _store.read(_activeProfileIdKey);
+
+  Future<void> clearSessionState() async {
+    await _store.delete(_activeRoleKey);
+    await _store.delete(_activeProfileIdKey);
+  }
+}

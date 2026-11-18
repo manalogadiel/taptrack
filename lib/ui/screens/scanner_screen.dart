@@ -459,7 +459,7 @@ class _ScannerScreenState extends State<ScannerScreen>
   Widget build(BuildContext context) {
     final tt = context.tt;
     final dotColor = switch (_glowState) {
-      ScannerGlowState.waiting => tt.accent,
+      ScannerGlowState.waiting => ScannerGlowState.waiting.color,
       ScannerGlowState.scanned => tt.present,
       ScannerGlowState.error => tt.absent,
     };

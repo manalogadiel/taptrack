@@ -182,6 +182,12 @@ void main() {
         expect(find.byTooltip('PDFs'), findsNothing);
         expect(find.byTooltip('Settings'), findsOneWidget);
 
+        final home = tester.getCenter(find.byTooltip('Home'));
+        final schedule = tester.getCenter(find.byTooltip('Schedule'));
+        final settings = tester.getCenter(find.byTooltip('Settings'));
+        expect(schedule.dx - home.dx, inInclusiveRange(48, 56));
+        expect(settings.dx - schedule.dx, inInclusiveRange(48, 56));
+
         await tester.tap(find.byTooltip('Schedule'));
         expect(tappedTab, NavTab.schedule);
 

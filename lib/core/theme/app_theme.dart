@@ -5,6 +5,8 @@ export 'package:taptrack/data/models/models.dart' show FolderColorToken;
 
 /// Visual design tokens for TapTrack dark (hero) and light themes.
 class TapTrackColors extends ThemeExtension<TapTrackColors> {
+  static const nfcBlue = Color(0xFF3B82F6);
+
   const TapTrackColors({
     required this.canvas,
     required this.surface,
@@ -168,14 +170,26 @@ extension FolderColorStyle on FolderColorToken {
   };
 
   BoxDecoration folderDecoration({required bool isDark}) {
-    final fill = cardFill;
+    final (start, end) = switch (this) {
+      FolderColorToken.cobalt => (const Color(0xFFFF814D), ember),
+      FolderColorToken.coral => (const Color(0xFFD0D9FF), periwinkle),
+      FolderColorToken.indigo => (periwinkle, const Color(0xFF849DE6)),
+      FolderColorToken.mint when isDark => (
+        const Color(0xFF344641),
+        TapTrackColors.dark.surfaceElevated,
+      ),
+      FolderColorToken.mint => (
+        const Color(0xFFE0F4EC),
+        TapTrackColors.light.surfaceElevated,
+      ),
+    };
     return BoxDecoration(
       borderRadius: const BorderRadius.all(Radius.circular(24)),
-      color:
-          fill ??
-          (isDark
-              ? TapTrackColors.dark.surfaceElevated
-              : TapTrackColors.light.surfaceElevated),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [start, end],
+      ),
     );
   }
 }

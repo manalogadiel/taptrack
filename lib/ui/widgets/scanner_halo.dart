@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
 
 enum ScannerGlowState {
-  waiting(FolderColorStyle.ember),
+  waiting(TapTrackColors.nfcBlue),
   scanned(Color(0xFF22C55E)),
   error(Color(0xFFEF4444));
 

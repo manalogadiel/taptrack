@@ -11,12 +11,12 @@ import 'package:taptrack/services/sync/cloud_registration_sync_service.dart';
 import 'package:taptrack/services/widget/home_widget_snapshot_service.dart';
 import 'package:taptrack/ui/screens/home_screen.dart';
 import 'package:taptrack/ui/screens/onboarding_screen.dart';
+import 'package:taptrack/ui/screens/pdfs_screen.dart';
 import 'package:taptrack/ui/screens/scanner_screen.dart';
 import 'package:taptrack/ui/screens/schedule_screen.dart';
 import 'package:taptrack/ui/screens/settings_screen.dart';
 import 'package:taptrack/ui/screens/student_digital_id_screen.dart';
 import 'package:taptrack/ui/shell/main_shell.dart';
-import 'package:taptrack/ui/widgets/floating_bottom_nav.dart';
 import 'package:taptrack/ui/widgets/register_student.dart';
 
 Future<void> main() async {
@@ -58,7 +58,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
   bool _loading = true;
   Professor? _professor;
   Student? _student;
-  NavTab _studentTab = NavTab.schedule;
+  bool _studentSettings = false;
   bool _scannerOpen = false;
   bool _syncing = false;
   bool _syncAgain = false;
@@ -141,7 +141,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
     setState(() {
       _professor = null;
       _student = null;
-      _studentTab = NavTab.schedule;
+      _studentSettings = false;
       _syncResult = null;
     });
     await _publishWidget();
@@ -263,38 +263,25 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
     unawaited(_syncRegistrations());
   }
 
-  Widget _studentShell(Student student, BuildContext context) => Scaffold(
-    body: Stack(
-      children: [
-        Positioned.fill(
-          child: switch (_studentTab) {
-            NavTab.myId => StudentDigitalIdScreen(
-              student: student,
-              onRegister: () => _registerCard(context, student),
-            ),
-            NavTab.settings => _settings(),
-            _ => ScheduleScreen(
-              repository: widget.repository,
-              student: student,
-              onScheduleChanged: _scheduleChanged,
-            ),
-          },
-        ),
-        Positioned(
-          bottom: 14,
-          left: 16,
-          right: 16,
-          child: SafeArea(
-            top: false,
-            child: FloatingBottomNav(
-              activeTab: _studentTab,
-              onSelectTab: (tab) => setState(() => _studentTab = tab),
-            ),
+  Widget _studentScreen(Student student, BuildContext context) {
+    if (_studentSettings) {
+      return Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Back',
+            onPressed: () => setState(() => _studentSettings = false),
+            icon: const Icon(Icons.arrow_back_rounded),
           ),
         ),
-      ],
-    ),
-  );
+        body: _settings(),
+      );
+    }
+    return StudentDigitalIdScreen(
+      student: student,
+      onSettings: () => setState(() => _studentSettings = true),
+      onRegister: () => _registerCard(context, student),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -313,7 +300,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
         }
         final professor = _professor;
         final student = _student;
-        if (student != null) return _studentShell(student, context);
+        if (student != null) return _studentScreen(student, context);
         if (professor != null) {
           return MainShell(
             key: ValueKey(professor.id),
@@ -325,7 +312,6 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
             homeTabBuilder: (_, refresh, launch) => HomeScreen(
               repository: widget.repository,
               professor: professor,
-              nfcService: widget.nfcService,
               onCoursesChanged: () {
                 refresh();
                 _scheduleChanged();
@@ -341,6 +327,8 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
               },
               onStartAttendance: launch,
             ),
+            pdfsTabBuilder: (_, _) =>
+                PdfsScreen(repository: widget.repository, professor: professor),
             settingsTabBuilder: (_, _) => _settings(),
           );
         }

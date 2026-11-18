@@ -5,7 +5,6 @@ import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
 import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
-import 'package:taptrack/ui/widgets/taptrack_brand_mark.dart';
 
 /// Role selection and local profile setup for Professor or Student mode.
 class OnboardingScreen extends StatefulWidget {
@@ -27,7 +26,6 @@ class OnboardingScreen extends StatefulWidget {
 class _OnboardingScreenState extends State<OnboardingScreen> {
   AppRole? _selectedRole;
   bool _saving = false;
-  bool _newAccount = false;
   late final _accounts = _loadAccounts();
 
   Future<({List<Professor> professors, List<Student> students})>
@@ -188,73 +186,110 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             children: [
               Row(
                 children: [
-                  const TapTrackBrandMark(),
-                  const SizedBox(width: 10),
-                  Text(
-                    'TapTrack',
-                    style: Theme.of(context).textTheme.headlineSmall,
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: tt.accent.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      Icons.contactless_rounded,
+                      color: tt.accentLight,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'TapTrack',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      Text(
+                        'NFC Attendance & Digital ID',
+                        style: TextStyle(color: tt.textSecondary, fontSize: 13),
+                      ),
+                    ],
                   ),
                 ],
               ),
-              const SizedBox(height: 32),
-              Text(switch (_selectedRole) {
-                AppRole.professor => 'Professor Setup',
-                AppRole.student => 'Student Setup',
-                null => _newAccount ? 'New Account' : 'Accounts',
-              }, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 16),
-              if (_selectedRole == null) ...[
-                if (!_newAccount)
-                  FutureBuilder(
-                    future: _accounts,
-                    builder: (context, snapshot) {
-                      final accounts = snapshot.data;
-                      if (snapshot.hasError) {
-                        return const Text('Accounts unavailable');
-                      }
-                      if (accounts == null) {
-                        return const LinearProgressIndicator();
-                      }
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final professor in accounts.professors)
-                            _accountCard(
-                              professor.name,
-                              'Professor',
-                              Icons.school_outlined,
-                              () => _openAccount(
-                                AppRole.professor,
-                                professor.id,
-                                professor: professor,
-                              ),
-                            ),
-                          for (final student in accounts.students)
-                            _accountCard(
-                              student.fullName,
-                              'Student',
-                              Icons.badge_outlined,
-                              () => _openAccount(AppRole.student, student.id),
-                            ),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              onPressed: _saving
-                                  ? null
-                                  : () => setState(() => _newAccount = true),
-                              icon: const Icon(Icons.add_rounded),
-                              label: const Text('New Account'),
+              const SizedBox(height: 28),
+              if (_selectedRole == null)
+                FutureBuilder(
+                  future: _accounts,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return const Text('Accounts unavailable');
+                    }
+                    final accounts = snapshot.data;
+                    if (accounts == null) {
+                      return const LinearProgressIndicator();
+                    }
+                    if (accounts.professors.isEmpty &&
+                        accounts.students.isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Saved Accounts',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 12),
+                        for (final professor in accounts.professors)
+                          _savedAccount(
+                            tt,
+                            professor.name,
+                            'Professor',
+                            Icons.school_rounded,
+                            () => _openAccount(
+                              AppRole.professor,
+                              professor.id,
+                              professor: professor,
                             ),
                           ),
-                          if (accounts.professors.isEmpty &&
-                              accounts.students.isEmpty)
-                            ..._roleChoices(),
-                        ],
-                      );
-                    },
-                  )
-                else
-                  ..._roleChoices(),
+                        for (final student in accounts.students)
+                          _savedAccount(
+                            tt,
+                            student.fullName,
+                            'Student',
+                            Icons.badge_rounded,
+                            () => _openAccount(AppRole.student, student.id),
+                          ),
+                        const SizedBox(height: 20),
+                      ],
+                    );
+                  },
+                ),
+              Text(
+                _selectedRole == null
+                    ? 'Choose how you use this device'
+                    : (_selectedRole == AppRole.professor
+                          ? 'Professor Setup'
+                          : 'Student Digital ID Setup'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 14),
+              if (_selectedRole == null) ...[
+                _RoleChoiceCard(
+                  title: 'Professor Mode',
+                  subtitle: 'Manage courses, scan student school IDs via NFC or QR, and export A4 PDF sheets.',
+                  icon: Icons.school_rounded,
+                  accent: tt.accent,
+                  onTap: () =>
+                      setState(() => _selectedRole = AppRole.professor),
+                ),
+                const SizedBox(height: 14),
+                _RoleChoiceCard(
+                  title: 'Student Mode',
+                  subtitle: 'Display a rotating Digital ID QR code for backup attendance check-in.',
+                  icon: Icons.badge_rounded,
+                  accent: tt.present,
+                  onTap: () => setState(() => _selectedRole = AppRole.student),
+                ),
               ] else if (_selectedRole == AppRole.professor) ...[
                 _buildFieldLabel(tt, 'Full Name'),
                 TextField(
@@ -291,7 +326,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   obscureText: true,
                   maxLength: 4,
                   decoration: const InputDecoration(
-                    hintText: '4 digits',
+                    hintText: 'Used to protect class rosters',
                     counterText: '',
                   ),
                 ),
@@ -304,8 +339,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     value: _seedStarter,
                     onChanged: (v) => setState(() => _seedStarter = v),
                     title: const Text(
-                      'Sample Courses',
+                      'Include starter sample courses',
                       style: TextStyle(fontSize: 14),
+                    ),
+                    subtitle: Text(
+                      'Preloads CS 3103, IT 2201, and CS 3201',
+                      style: TextStyle(color: tt.textSecondary, fontSize: 12),
                     ),
                   ),
                 ),
@@ -339,7 +378,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 TextField(
                   key: const Key('stu_section_field'),
                   controller: _stuSectionCtrl,
-                  decoration: const InputDecoration(hintText: 'Section'),
+                  decoration: const InputDecoration(hintText: 'Class Section'),
                 ),
               ],
               if (_error != null) ...[
@@ -361,9 +400,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         borderRadius: BorderRadius.circular(16),
                       ),
                     ),
-                    child: const Text(
-                      'Create Account',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                    child: Text(
+                      _selectedRole == AppRole.professor
+                          ? 'Continue as Professor'
+                          : 'Open Digital ID',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),
                 ),
@@ -377,7 +418,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             _error = null;
                           }),
                     child: Text(
-                      'Back',
+                      'Back to role choice',
                       style: TextStyle(color: tt.textSecondary),
                     ),
                   ),
@@ -390,45 +431,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  List<Widget> _roleChoices() => [
-    _accountCard(
-      'Professor Mode',
-      null,
-      Icons.school_outlined,
-      () => setState(() => _selectedRole = AppRole.professor),
-    ),
-    _accountCard(
-      'Student Mode',
-      null,
-      Icons.badge_outlined,
-      () => setState(() => _selectedRole = AppRole.student),
-    ),
-  ];
-
-  Widget _accountCard(
-    String title,
-    String? role,
+  Widget _savedAccount(
+    TapTrackColors colors,
+    String name,
+    String role,
     IconData icon,
-    VoidCallback onTap,
-  ) {
-    final colors = context.tt;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: colors.surfaceElevated,
-        borderRadius: BorderRadius.circular(18),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          minTileHeight: 58,
-          leading: Icon(icon, color: colors.accentLight),
-          title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: role == null ? null : Text(role),
-          trailing: const Icon(Icons.chevron_right_rounded),
-          onTap: _saving ? null : onTap,
-        ),
+    VoidCallback open,
+  ) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Material(
+      color: colors.surfaceElevated,
+      borderRadius: BorderRadius.circular(18),
+      child: ListTile(
+        leading: Icon(icon, color: colors.accentLight),
+        title: Text(name),
+        subtitle: Text(role),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: _saving ? null : open,
       ),
-    );
-  }
+    ),
+  );
 
   Widget _buildFieldLabel(TapTrackColors tt, String label) {
     return Padding(
@@ -439,6 +461,66 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           color: tt.textSecondary,
           fontSize: 12,
           fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
+  }
+}
+
+class _RoleChoiceCard extends StatelessWidget {
+  const _RoleChoiceCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    return Material(
+      color: tt.surfaceElevated,
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(icon, color: accent, size: 24),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: TextStyle(color: tt.textSecondary, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: tt.textSecondary),
+            ],
+          ),
         ),
       ),
     );

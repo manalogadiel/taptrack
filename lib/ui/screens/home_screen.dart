@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
-import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
-import 'package:taptrack/ui/widgets/register_student.dart';
-import 'package:taptrack/ui/widgets/taptrack_brand_mark.dart';
 import 'package:taptrack/ui/screens/course_folder_screen.dart';
 
 /// Home dashboard with borderless Course Folders bento cards and multi-row overview.
@@ -16,12 +13,10 @@ class HomeScreen extends StatefulWidget {
     required this.onCoursesChanged,
     required this.onStartAttendance,
     this.todayClock,
-    this.nfcService,
   });
 
   final TapTrackRepository repository;
   final Professor professor;
-  final NfcScannerService? nfcService;
   final VoidCallback onCoursesChanged;
   final Future<void> Function(Course course) onStartAttendance;
   final DateTime Function()? todayClock;
@@ -90,7 +85,6 @@ class _HomeScreenState extends State<HomeScreen> {
           repository: widget.repository,
           professor: widget.professor,
           course: course,
-          nfcService: widget.nfcService,
           onStartAttendance: widget.onStartAttendance,
         ),
       ),
@@ -137,8 +131,6 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Row(
               children: [
-                const TapTrackBrandMark(),
-                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -150,7 +142,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 2),
                       Text(
                         widget.professor.name,
-                        style: TextStyle(color: tt.textSecondary, fontSize: 13),
+                        style: TextStyle(
+                          color: tt.textSecondary,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
@@ -173,19 +168,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
-            if (widget.nfcService != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () => registerStudent(
-                    context,
-                    repository: widget.repository,
-                    reader: widget.nfcService!,
-                  ),
-                  icon: const Icon(Icons.person_add_alt_1_outlined),
-                  label: const Text('Register Student'),
-                ),
-              ),
             const SizedBox(height: 18),
             Container(
               height: 48,
@@ -298,7 +280,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  'No classes today',
+                  'No classes scheduled today. Open Schedule or start an attendance scan directly.',
                   style: TextStyle(color: tt.textSecondary, fontSize: 13),
                 ),
               )
@@ -580,7 +562,10 @@ class _MetricColumn extends StatelessWidget {
           Container(
             width: 6,
             height: 6,
-            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+            decoration: BoxDecoration(
+              color: dotColor,
+              shape: BoxShape.circle,
+            ),
           ),
           const SizedBox(width: 6),
           Text(
@@ -606,6 +591,7 @@ class _MetricColumn extends StatelessWidget {
     );
   }
 }
+
 
 class _CreateCourseSheet extends StatefulWidget {
   const _CreateCourseSheet({

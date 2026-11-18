@@ -11,11 +11,13 @@ class StudentDigitalIdScreen extends StatefulWidget {
   const StudentDigitalIdScreen({
     super.key,
     required this.student,
+    required this.onSettings,
     this.onRegister,
     this.clock,
   });
 
   final Student student;
+  final VoidCallback onSettings;
   final VoidCallback? onRegister;
   final DateTime Function()? clock;
 
@@ -27,7 +29,7 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
   Timer? _ticker;
   late String _token;
   late int _secondsRemaining;
-  int? _tokenBucket;
+  late int _lastBucket;
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
@@ -44,7 +46,7 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
   @override
   void didUpdateWidget(StudentDigitalIdScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.student != widget.student) _refreshToken(force: true);
+    if (oldWidget.student != widget.student) _refreshToken();
   }
 
   @override
@@ -53,125 +55,133 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
     super.dispose();
   }
 
-  void _refreshToken({bool force = false}) {
+  void _refreshToken() {
     final now = _now();
     final epochSec = now.toUtc().millisecondsSinceEpoch ~/ 1000;
+    final bucket = epochSec ~/ 30;
     final remaining = 30 - (epochSec % 30);
 
     setState(() {
+      _lastBucket = bucket;
       _secondsRemaining = remaining;
-      final bucket = epochSec ~/ 30;
-      if (force || _tokenBucket != bucket) {
-        _tokenBucket = bucket;
-        _token = QrTokenCodec.encode(
-          srCode: widget.student.srCode,
-          fullName: widget.student.fullName,
-          program: widget.student.program,
-          now: now,
-        );
-      }
+      _token = QrTokenCodec.encode(
+        srCode: widget.student.srCode,
+        fullName: widget.student.fullName,
+        program: widget.student.program,
+        now: now,
+      );
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 88),
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Digital ID',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    gradient: tt.cardSheen,
-                    borderRadius: BorderRadius.circular(28),
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+          child: ListView(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Digital ID',
+                    style: Theme.of(context).textTheme.headlineSmall,
                   ),
-                  child: Column(
-                    children: [
-                      Text(
-                        widget.student.fullName,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${widget.student.srCode} • ${widget.student.program}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: tt.textSecondary, fontSize: 13),
-                      ),
-                      const SizedBox(height: 24),
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: QrImageView(
-                          data: _token,
-                          version: QrVersions.auto,
-                          size: 210,
-                          backgroundColor: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: _secondsRemaining / 30,
-                          minHeight: 5,
-                          backgroundColor: tt.surfaceHighest,
-                          valueColor: AlwaysStoppedAnimation<Color>(tt.accent),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'Refreshes in ${_secondsRemaining}s',
-                        style: TextStyle(
-                          color: tt.textSecondary,
-                          fontSize: 12,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (widget.onRegister != null) ...[
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: widget.onRegister,
-                      icon: const Icon(Icons.nfc_rounded),
-                      label: Text(
-                        widget.student.nfcUid == null
-                            ? 'Register School ID'
-                            : 'School ID Linked',
-                      ),
+                  TextButton.icon(
+                    key: const Key('student_settings_btn'),
+                    onPressed: widget.onSettings,
+                    icon: const Icon(Icons.settings_outlined, size: 18),
+                    label: const Text('Settings'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: tt.textSecondary,
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 20),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: tt.surfaceElevated,
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      widget.student.fullName,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${widget.student.srCode} • ${widget.student.program}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: tt.textSecondary, fontSize: 13),
+                    ),
+                    const SizedBox(height: 24),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: QrImageView(
+                        data: _token,
+                        version: QrVersions.auto,
+                        size: 210,
+                        backgroundColor: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: _secondsRemaining / 30,
+                        minHeight: 5,
+                        backgroundColor: tt.surfaceHighest,
+                        valueColor: AlwaysStoppedAnimation<Color>(tt.accent),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Token #$_lastBucket • Refreshes in ${_secondsRemaining}s',
+                      style: TextStyle(
+                        color: tt.textSecondary,
+                        fontSize: 12,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (widget.onRegister != null) ...[
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  onPressed: widget.onRegister,
+                  icon: const Icon(Icons.nfc_rounded),
+                  label: Text(
+                    widget.student.nfcUid == null
+                        ? 'Register School ID'
+                        : 'School ID Linked',
+                  ),
+                ),
               ],
-            ),
-          ],
+              const SizedBox(height: 22),
+              Center(
+                child: Text(
+                  'Present this QR code to your professor if NFC is unavailable.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: tt.textMuted, fontSize: 12.5),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -61,8 +61,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byTooltip('My ID'), findsNothing);
-      await tester.tap(find.byTooltip('Settings'));
+      expect(find.text('Digital ID'), findsNothing);
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log Out'));
       await tester.pumpAndSettle();
@@ -79,15 +79,22 @@ void main() {
       await tester.tap(find.byKey(const Key('pin_prompt_submit')));
       await tester.pumpAndSettle();
       expect(await pin.getActiveProfileId(), professor.id);
-      await tester.tap(find.byTooltip('Settings'));
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log Out'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Student Reyes'));
       await tester.pumpAndSettle();
       expect(await pin.getActiveProfileId(), student.id);
-      expect(find.byTooltip('My ID'), findsOneWidget);
-      expect(find.byTooltip('Scan attendance'), findsNothing);
+      expect(find.text('Digital ID'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('student_settings_btn')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Log Out'));
+      await tester.tap(find.text('Log Out'));
+      await tester.pumpAndSettle();
+      expect(await pin.getActiveRole(), isNull);
+      expect(find.text('Student Reyes'), findsOneWidget);
+      expect(find.byKey(const Key('nav_center_nfc_btn')), findsNothing);
     },
   );
 }

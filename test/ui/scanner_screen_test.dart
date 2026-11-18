@@ -59,22 +59,18 @@ void main() {
 
       expect(find.text('BATANGAS STATE UNIVERSITY'), findsOneWidget);
       expect(find.text('The National Engineering University'), findsOneWidget);
-      expect(find.text('STUDENT ID'), findsOneWidget);
-      expect(find.text('Batangas State University'), findsOneWidget);
-      expect(find.text('—'), findsOneWidget);
+      expect(find.text('JUAN A.\nDELA CRUZ'), findsOneWidget);
+      expect(find.text('BS Computer Science'), findsOneWidget);
+      expect(find.text('00-00000'), findsOneWidget);
       expect(find.text('www.batstate-u.edu.ph'), findsOneWidget);
     });
 
-    testWidgets('disabled NFC offers recovery without showing tap readiness', (
+    testWidgets('classic scanner shows QR fallback when NFC is off', (
       tester,
     ) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.dark(),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(disableAnimations: true),
-            child: child!,
-          ),
           home: ScannerScreen(
             repository: repo,
             professor: prof,
@@ -85,9 +81,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('NFC is off'), findsOneWidget);
-      expect(find.text('Switch to QR'), findsOneWidget);
-      expect(find.text('Recheck'), findsOneWidget);
-      expect(find.textContaining('Ready'), findsNothing);
+      expect(find.byKey(const Key('scanner_qr_btn')), findsOneWidget);
+      expect(find.text('Waiting for ID tap...'), findsNothing);
     });
 
     testWidgets(
@@ -117,10 +112,6 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: AppTheme.dark(),
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(disableAnimations: true),
-              child: child!,
-            ),
             home: ScannerScreen(
               repository: repo,
               professor: prof,
@@ -133,10 +124,10 @@ void main() {
 
         expect(find.byKey(const Key('scanner_back_btn')), findsOneWidget);
         expect(find.text('CS 3103 • Sec A'), findsOneWidget);
-        expect(find.text('0 / 1 checked in'), findsOneWidget);
+        expect(find.text('0 / 1'), findsOneWidget);
         expect(find.byKey(const Key('scanner_status_dot')), findsOneWidget);
-        expect(find.text('Ready \u2014 Tap ID Card'), findsOneWidget);
-        expect(find.text('QR'), findsOneWidget);
+        expect(find.text('Waiting for ID tap...'), findsOneWidget);
+        expect(find.byKey(const Key('scanner_qr_btn')), findsOneWidget);
         expect(find.byKey(const Key('scanner_manual_btn')), findsOneWidget);
         expect(
           find.byKey(const Key('scanner_end_session_btn')),
@@ -147,11 +138,12 @@ void main() {
         mockNfc.emitTap('04:AA:BB:CC');
         await tester.pumpAndSettle();
 
-        expect(find.text('Marked Present'), findsOneWidget);
-        expect(find.text('1 / 1 checked in'), findsOneWidget);
+        expect(find.text('Scanned — Marked Present'), findsOneWidget);
+        expect(find.text('1 / 1'), findsOneWidget);
         expect(find.text('Maria Clara'), findsOneWidget);
         expect(find.textContaining('24-10002'), findsOneWidget);
-        expect(find.text('MARIA CLARA'), findsOneWidget);
+        // 3D PVC card retains placeholder identity
+        expect(find.text('JUAN A.\nDELA CRUZ'), findsOneWidget);
 
         // Tap unknown NFC UID -> Day 1 registration modal
         mockNfc.emitTap('04:99:88:77');
@@ -179,8 +171,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Jose Rizal'), findsOneWidget);
-        expect(find.text('2 / 2 checked in'), findsOneWidget);
-        await tester.pumpWidget(const SizedBox.shrink());
+        expect(find.text('2 / 2'), findsOneWidget);
       },
     );
   });

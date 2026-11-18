@@ -6,9 +6,9 @@ import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
 import 'package:taptrack/services/sync/cloud_registration_sync_service.dart';
 import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
-import 'package:taptrack/ui/widgets/sliding_selector.dart';
 
-class SettingsScreen extends StatelessWidget {
+/// Settings for appearance, registration sync, and local accounts.
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.repository,
@@ -34,12 +34,19 @@ class SettingsScreen extends StatelessWidget {
   final RegistrationSyncResult? syncResult;
   final VoidCallback? onSyncChanged;
 
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _changePin(BuildContext context) async {
-    final saved = await repository.findProfessorById(professor!.id);
+    final saved = await widget.repository.findProfessorById(
+      widget.professor!.id,
+    );
     if (saved == null || !context.mounted) return;
     final verified = await PinPromptDialog.verifyWithDialog(
       context,
-      pinLockService,
+      widget.pinLockService,
       title: 'Current PIN',
       verifyPin: (pin) async => PinHasher.verifyPin(pin, saved.pinHash),
     );
@@ -49,93 +56,226 @@ class SettingsScreen extends StatelessWidget {
       builder: (_) => const _NewPinDialog(),
     );
     if (pin != null) {
-      await repository.updateProfessorPin(saved.id, PinHasher.hashPin(pin));
+      await widget.repository.updateProfessorPin(
+        saved.id,
+        PinHasher.hashPin(pin),
+      );
     }
   }
 
   Future<void> _syncSettings(BuildContext context) async {
-    final id = professor?.id ?? student!.id;
-    final connection = await cloud!.connection(id);
+    final id = widget.professor?.id ?? widget.student!.id;
+    final connection = await widget.cloud!.connection(id);
     if (!context.mounted) return;
     final edited = await showDialog<({CloudRegistrationConnection? value})>(
       context: context,
       builder: (_) => _SyncDialog(connection: connection),
     );
     if (edited == null) return;
-    await cloud!.configure(id, edited.value);
-    onSyncChanged?.call();
+    await widget.cloud!.configure(id, edited.value);
+    widget.onSyncChanged?.call();
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: ListView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 112),
-      children: [
-        Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 18),
-        Material(
-          color: context.tt.surfaceElevated,
-          borderRadius: BorderRadius.circular(20),
-          child: ListTile(
-            leading: Icon(
-              professor == null ? Icons.badge_outlined : Icons.school_outlined,
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 112),
+        children: [
+          Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: tt.surfaceElevated,
+              borderRadius: BorderRadius.circular(22),
             ),
-            title: Text(professor?.name ?? student!.fullName),
-            subtitle: Text(professor == null ? 'Student' : 'Professor'),
-          ),
-        ),
-        const SizedBox(height: 24),
-        Text('Appearance', style: Theme.of(context).textTheme.labelLarge),
-        const SizedBox(height: 8),
-        SlidingSelector(
-          labels: const ['System', 'Dark', 'Light'],
-          index: const [
-            ThemeMode.system,
-            ThemeMode.dark,
-            ThemeMode.light,
-          ].indexOf(themeMode),
-          onSelect: (index) => onThemeModeChanged(
-            const [ThemeMode.system, ThemeMode.dark, ThemeMode.light][index],
-          ),
-        ),
-        const SizedBox(height: 20),
-        Material(
-          color: context.tt.surfaceElevated,
-          borderRadius: BorderRadius.circular(20),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              if (professor != null)
-                ListTile(
-                  leading: const Icon(Icons.pin_outlined),
-                  title: const Text('Change PIN'),
-                  onTap: () => _changePin(context),
+            child: Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: tt.accent.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.person_rounded, color: tt.accentLight),
                 ),
-              if (cloud != null)
-                ListTile(
-                  leading: const Icon(Icons.cloud_outlined),
-                  title: const Text('Registration Sync'),
-                  subtitle: Text(switch (syncResult) {
-                    RegistrationSyncResult.synced => 'Up to date',
-                    RegistrationSyncResult.offline => 'Waiting for internet',
-                    RegistrationSyncResult.needsAttention =>
-                      'Check sync settings',
-                    _ => 'Set up sync',
-                  }),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _syncSettings(context),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.professor?.name ?? widget.student!.fullName,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.professor?.department ?? widget.student!.program,
+                        style: TextStyle(
+                          color: tt.textSecondary,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ListTile(
-                leading: const Icon(Icons.logout_rounded),
-                title: const Text('Log Out'),
-                onTap: onLogout,
-              ),
-            ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Appearance',
+            style: TextStyle(
+              color: tt.textSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: tt.surfaceElevated,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
+              children: [
+                _ThemeChip(
+                  label: 'System',
+                  selected: widget.themeMode == ThemeMode.system,
+                  onTap: () => widget.onThemeModeChanged(ThemeMode.system),
+                ),
+                _ThemeChip(
+                  label: 'Dark',
+                  selected: widget.themeMode == ThemeMode.dark,
+                  onTap: () => widget.onThemeModeChanged(ThemeMode.dark),
+                ),
+                _ThemeChip(
+                  label: 'Light',
+                  selected: widget.themeMode == ThemeMode.light,
+                  onTap: () => widget.onThemeModeChanged(ThemeMode.light),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Security & Mode',
+            style: TextStyle(
+              color: tt.textSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Material(
+            color: tt.surfaceElevated,
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                if (widget.professor != null)
+                  ListTile(
+                    leading: const Icon(Icons.pin_rounded),
+                    title: const Text('Change Professor PIN'),
+                    subtitle: Text(
+                      '4-digit local access PIN',
+                      style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _changePin(context),
+                  ),
+                if (widget.cloud != null)
+                  ListTile(
+                    leading: const Icon(Icons.cloud_outlined),
+                    title: const Text('Registration Sync'),
+                    subtitle: Text(switch (widget.syncResult) {
+                      RegistrationSyncResult.synced => 'Up to date',
+                      RegistrationSyncResult.offline => 'Waiting for internet',
+                      RegistrationSyncResult.needsAttention =>
+                        'Check sync settings',
+                      _ => 'Set up sync',
+                    }),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _syncSettings(context),
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.logout_rounded),
+                  title: const Text('Log Out'),
+                  onTap: widget.onLogout,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: tt.surfaceElevated,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.nfc_rounded, color: tt.accentLight, size: 20),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'School IDs use read-only hardware UID scanning (NfcA / MIFARE Classic on Android). Never formats or writes card sectors.',
+                    style: TextStyle(color: tt.textSecondary, fontSize: 12.5),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ThemeChip extends StatelessWidget {
+  const _ThemeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 38,
+          decoration: BoxDecoration(
+            color: selected ? tt.surfaceHighest : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? tt.textPrimary : tt.textSecondary,
+            ),
           ),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _NewPinDialog extends StatefulWidget {

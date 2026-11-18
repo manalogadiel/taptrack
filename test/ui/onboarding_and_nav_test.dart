@@ -53,7 +53,6 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
       expect(find.text('Professor Mode'), findsOneWidget);
       expect(find.text('Student Mode'), findsOneWidget);
 
@@ -125,9 +124,9 @@ void main() {
     });
 
     testWidgets(
-      'StudentDigitalIdScreen renders student info and registration action',
+      'StudentDigitalIdScreen renders the classic ID and settings action',
       (tester) async {
-        var registerTapped = false;
+        var switched = false;
         final now = DateTime(2026, 11, 18, 9, 0);
         final student = Student(
           id: 'stu-1',
@@ -144,56 +143,50 @@ void main() {
             theme: AppTheme.dark(),
             home: StudentDigitalIdScreen(
               student: student,
-              onRegister: () => registerTapped = true,
+              onSettings: () => switched = true,
             ),
           ),
         );
 
         expect(find.text('Juan A. Dela Cruz'), findsOneWidget);
         expect(find.text('24-10001 • BS Computer Science'), findsOneWidget);
-        await tester.tap(find.text('School ID Linked'));
-        expect(registerTapped, isTrue);
+        await tester.tap(find.byKey(const Key('student_settings_btn')));
+        expect(switched, isTrue);
       },
     );
 
-    testWidgets(
-      'FloatingBottomNav renders three icon-only professor tabs and right NFC trigger',
-      (tester) async {
-        NavTab? tappedTab;
-        var scanTapped = false;
+    testWidgets('FloatingBottomNav renders all 4 tabs and center NFC trigger', (
+      tester,
+    ) async {
+      NavTab? tappedTab;
+      var scanTapped = false;
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.dark(),
-            home: Scaffold(
-              body: Align(
-                alignment: Alignment.bottomCenter,
-                child: FloatingBottomNav(
-                  activeTab: NavTab.home,
-                  onSelectTab: (tab) => tappedTab = tab,
-                  onScanTap: () => scanTapped = true,
-                ),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: FloatingBottomNav(
+                activeTab: NavTab.home,
+                onSelectTab: (tab) => tappedTab = tab,
+                onScanTap: () => scanTapped = true,
               ),
             ),
           ),
-        );
+        ),
+      );
 
-        expect(find.byTooltip('Home'), findsOneWidget);
-        expect(find.byTooltip('Schedule'), findsOneWidget);
-        expect(find.byTooltip('PDFs'), findsNothing);
-        expect(find.text('Home'), findsNothing);
-        expect(find.byTooltip('Settings'), findsOneWidget);
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Schedule'), findsOneWidget);
+      expect(find.text('PDFs'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
 
-        await tester.tap(find.byTooltip('Schedule'));
-        expect(tappedTab, NavTab.schedule);
+      await tester.tap(find.text('Schedule'));
+      expect(tappedTab, NavTab.schedule);
 
-        await tester.tap(find.byKey(const Key('nav_scan_btn')));
-        expect(scanTapped, isTrue);
-        expect(
-          tester.getCenter(find.byKey(const Key('nav_scan_btn'))).dx,
-          greaterThan(tester.getCenter(find.byTooltip('Settings')).dx),
-        );
-      },
-    );
+      await tester.tap(find.byKey(const Key('nav_center_nfc_btn')));
+      expect(scanTapped, isTrue);
+    });
   });
 }

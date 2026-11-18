@@ -72,6 +72,7 @@ flutter:
   assets:
     - assets/images/bsu_logo.jpg
     - assets/images/campus_bg.jpg
+    - assets/images/student_id_portrait.jpg
 
   fonts:
     - family: SFProDisplay

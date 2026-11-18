@@ -33,6 +33,32 @@ class TapTrackRepository {
   }) async {
     final now = DateTime.now();
     final nowIso = now.toIso8601String();
+    final existing = await getActiveProfessor();
+    if (existing != null) {
+      await _db.update(
+        'professors',
+        {
+          'name': name.trim(),
+          'department': department.trim(),
+          'email': email?.trim(),
+          'pin_hash': pinHash,
+          'updated_at': nowIso,
+          'sync_status': 'pending',
+        },
+        where: 'id = ?',
+        whereArgs: [existing.id],
+      );
+      return Professor(
+        id: existing.id,
+        name: name.trim(),
+        department: department.trim(),
+        email: email?.trim(),
+        pinHash: pinHash,
+        createdAt: existing.createdAt,
+        updatedAt: now,
+      );
+    }
+
     final id = _uuid.v4();
     await _db.insert('professors', {
       'id': id,
@@ -64,37 +90,6 @@ class TapTrackRepository {
     );
     if (rows.isEmpty) return null;
     return _mapProfessor(rows.first);
-  }
-
-  Future<List<Professor>> listProfessors() async {
-    final rows = await _db.query(
-      'professors',
-      where: 'deleted_at IS NULL',
-      orderBy: 'name COLLATE NOCASE',
-    );
-    return rows.map(_mapProfessor).toList();
-  }
-
-  Future<Professor?> findProfessorById(String id) async {
-    final rows = await _db.query(
-      'professors',
-      where: 'id = ? AND deleted_at IS NULL',
-      whereArgs: [id],
-    );
-    return rows.isEmpty ? null : _mapProfessor(rows.single);
-  }
-
-  Future<void> updateProfessorPin(String id, String hash) async {
-    await _db.update(
-      'professors',
-      {
-        'pin_hash': hash,
-        'updated_at': DateTime.now().toIso8601String(),
-        'sync_status': 'pending',
-      },
-      where: 'id = ?',
-      whereArgs: [id],
-    );
   }
 
   Future<Course> createCourse({
@@ -163,8 +158,7 @@ class TapTrackRepository {
   Future<List<CourseFolderSummary>> listCourseFolderSummaries(
     String professorId,
   ) async {
-    final rows = await _db.rawQuery(
-      '''
+    final rows = await _db.rawQuery('''
       SELECT c.*,
         (SELECT COUNT(*) FROM sessions s
          WHERE s.course_id = c.id AND s.deleted_at IS NULL AND s.closed_at IS NOT NULL) AS pdf_count,
@@ -173,9 +167,7 @@ class TapTrackRepository {
       FROM courses c
       WHERE c.professor_id = ? AND c.deleted_at IS NULL
       ORDER BY c.created_at ASC
-    ''',
-      [professorId],
-    );
+    ''', [professorId]);
 
     return rows
         .map(
@@ -206,7 +198,8 @@ class TapTrackRepository {
   ) async {
     final rows = await _db.query(
       'courses',
-      where: 'professor_id = ? AND LOWER(code) = LOWER(?) AND LOWER(section) = LOWER(?) AND deleted_at IS NULL',
+      where:
+          'professor_id = ? AND LOWER(code) = LOWER(?) AND LOWER(section) = LOWER(?) AND deleted_at IS NULL',
       whereArgs: [professorId, code.trim(), section.trim()],
       limit: 1,
     );
@@ -281,8 +274,7 @@ class TapTrackRepository {
     String professorId,
     int dayOfWeek,
   ) async {
-    final rows = await _db.rawQuery(
-      '''
+    final rows = await _db.rawQuery('''
       SELECT sch.*, c.code AS course_code, c.section AS course_section, c.title AS course_title
       FROM schedules sch
       INNER JOIN courses c ON c.id = sch.course_id
@@ -291,16 +283,13 @@ class TapTrackRepository {
         AND sch.deleted_at IS NULL
         AND c.deleted_at IS NULL
       ORDER BY sch.start_time ASC
-    ''',
-      [professorId, dayOfWeek],
-    );
+    ''', [professorId, dayOfWeek]);
 
     return rows.map(_mapSchedule).toList();
   }
 
   Future<List<ScheduleItem>> listAllSchedules(String professorId) async {
-    final rows = await _db.rawQuery(
-      '''
+    final rows = await _db.rawQuery('''
       SELECT sch.*, c.code AS course_code, c.section AS course_section, c.title AS course_title
       FROM schedules sch
       INNER JOIN courses c ON c.id = sch.course_id
@@ -308,9 +297,7 @@ class TapTrackRepository {
         AND sch.deleted_at IS NULL
         AND c.deleted_at IS NULL
       ORDER BY sch.day_of_week ASC, sch.start_time ASC
-    ''',
-      [professorId],
-    );
+    ''', [professorId]);
 
     return rows.map(_mapSchedule).toList();
   }
@@ -335,7 +322,8 @@ class TapTrackRepository {
 
       final dup = await _db.query(
         'schedules',
-        where: 'course_id = ? AND day_of_week = ? AND start_time = ? AND deleted_at IS NULL',
+        where:
+            'course_id = ? AND day_of_week = ? AND start_time = ? AND deleted_at IS NULL',
         whereArgs: [course.id, draft.dayOfWeek, draft.startTime],
         limit: 1,
       );
@@ -472,7 +460,6 @@ class TapTrackRepository {
     if (session == null) {
       throw StateError('Session $sessionId not found.');
     }
-    if (session.closedAt != null) throw StateError('Session closed');
     final uid = normalizeUid(rawUid);
     final tapTime = at ?? DateTime.now();
 
@@ -515,9 +502,6 @@ class TapTrackRepository {
     if (session == null) {
       throw StateError('Session $sessionId not found.');
     }
-    if (!session.isOpen || session.courseId != courseId) {
-      throw StateError('Session or course unavailable');
-    }
     final studentRows = await _db.query(
       'students',
       where: 'id = ? AND deleted_at IS NULL',
@@ -528,9 +512,9 @@ class TapTrackRepository {
       throw StateError('Student $studentId not found.');
     }
     final student = _mapStudent(studentRows.first);
+    await _ensureEnrolled(courseId, student.id);
     return _insertAttendanceForStudent(
       session: session,
-      enroll: true,
       student: student,
       method: method,
       tapTime: at ?? DateTime.now(),
@@ -546,39 +530,23 @@ class TapTrackRepository {
     required String fullName,
     required String program,
     DateTime? at,
-    String section = '',
   }) async {
     final session = await getSession(sessionId);
     if (session == null) {
       throw StateError('Session $sessionId not found.');
     }
-    if (!session.isOpen || session.courseId != courseId) {
-      throw StateError('Session or course unavailable');
-    }
     final normalizedUid = normalizeUid(nfcUid);
     final tapTime = at ?? DateTime.now();
-    final existing = await findStudentBySrCode(srCode);
-    if (existing?.nfcUid != null && existing!.nfcUid != normalizedUid) {
-      throw StateError('SR code already linked');
-    }
-    final student = section.trim().isNotEmpty
-        ? await registerSchoolId(
-            srCode: srCode,
-            fullName: fullName,
-            program: program,
-            section: section,
-            nfcUid: normalizedUid,
-          )
-        : await _upsertStudent(
-            srCode: srCode.trim(),
-            fullName: fullName.trim(),
-            program: program.trim(),
-            nfcUid: normalizedUid,
-            now: tapTime,
-          );
+    final student = await _upsertStudent(
+      srCode: srCode.trim(),
+      fullName: fullName.trim(),
+      program: program.trim(),
+      nfcUid: normalizedUid,
+      now: tapTime,
+    );
+    await _ensureEnrolled(courseId, student.id, now: tapTime);
     return _insertAttendanceForStudent(
       session: session,
-      enroll: true,
       student: student,
       method: CheckInMethod.nfc,
       tapTime: tapTime,
@@ -599,21 +567,17 @@ class TapTrackRepository {
     if (session == null) {
       throw StateError('Session $sessionId not found.');
     }
-    if (!session.isOpen || session.courseId != courseId) {
-      throw StateError('Session or course unavailable');
-    }
     final tapTime = at ?? DateTime.now();
-    final student =
-        await findStudentBySrCode(srCode) ??
-        await _upsertStudent(
-          srCode: srCode.trim(),
-          fullName: fullName.trim(),
-          program: program.trim(),
-          now: tapTime,
-        );
+    final student = await _upsertStudent(
+      srCode: srCode.trim(),
+      fullName: fullName.trim(),
+      program: program.trim(),
+      nfcUid: nfcUid != null ? normalizeUid(nfcUid) : null,
+      now: tapTime,
+    );
+    await _ensureEnrolled(courseId, student.id, now: tapTime);
     return _insertAttendanceForStudent(
       session: session,
-      enroll: true,
       student: student,
       method: CheckInMethod.qr,
       tapTime: tapTime,
@@ -634,9 +598,6 @@ class TapTrackRepository {
     if (session == null) {
       throw StateError('Session $sessionId not found.');
     }
-    if (!session.isOpen || session.courseId != courseId) {
-      throw StateError('Session or course unavailable');
-    }
     final tapTime = at ?? DateTime.now();
     final student = await _upsertStudent(
       srCode: srCode.trim(),
@@ -644,9 +605,9 @@ class TapTrackRepository {
       program: program.trim(),
       now: tapTime,
     );
+    await _ensureEnrolled(courseId, student.id, now: tapTime);
     return _insertAttendanceForStudent(
       session: session,
-      enroll: true,
       student: student,
       method: CheckInMethod.manual,
       tapTime: tapTime,
@@ -690,17 +651,14 @@ class TapTrackRepository {
     DateTime? closedAt,
     String? pdfPath,
   }) async {
-    final endIso = (closedAt ?? DateTime.now()).toIso8601String();
+    final session = await getSession(sessionId);
+    if (session == null) {
+      throw StateError('Session $sessionId not found.');
+    }
+    final end = closedAt ?? DateTime.now();
+    final endIso = end.toIso8601String();
 
     await _db.transaction((txn) async {
-      final sessions = await txn.query(
-        'sessions',
-        where: 'id = ? AND deleted_at IS NULL',
-        whereArgs: [sessionId],
-      );
-      if (sessions.isEmpty) throw StateError('Session not found');
-      final session = _mapSession(sessions.single);
-      if (!session.isOpen) return;
       final enrolledRows = await txn.query(
         'enrollments',
         columns: ['student_id'],
@@ -713,9 +671,7 @@ class TapTrackRepository {
         where: 'session_id = ? AND deleted_at IS NULL',
         whereArgs: [sessionId],
       );
-      final loggedIds = loggedRows
-          .map((r) => r['student_id'] as String)
-          .toSet();
+      final loggedIds = loggedRows.map((r) => r['student_id'] as String).toSet();
 
       for (final row in enrolledRows) {
         final sid = row['student_id'] as String;
@@ -749,6 +705,7 @@ class TapTrackRepository {
 
     final refreshed = (await getSession(sessionId))!;
     final logs = await listSessionLogs(sessionId);
+    final enrolled = await listStudentsByCourse(session.courseId);
 
     var present = 0;
     var late = 0;
@@ -769,7 +726,7 @@ class TapTrackRepository {
       presentCount: present,
       lateCount: late,
       absentCount: absent,
-      enrolledCount: logs.length,
+      enrolledCount: enrolled.length,
     );
   }
 
@@ -784,17 +741,14 @@ class TapTrackRepository {
   }
 
   Future<List<SessionLogView>> listSessionLogs(String sessionId) async {
-    final rows = await _db.rawQuery(
-      '''
-      SELECT l.*, s.id AS s_id, s.sr_code, s.full_name, s.program, s.section,
+    final rows = await _db.rawQuery('''
+      SELECT l.*, s.id AS s_id, s.sr_code, s.full_name, s.program,
              s.nfc_uid, s.nfc_uid_hash, s.created_at AS s_created_at, s.updated_at AS s_updated_at
       FROM attendance_logs l
       INNER JOIN students s ON s.id = l.student_id
       WHERE l.session_id = ? AND l.deleted_at IS NULL AND s.deleted_at IS NULL
       ORDER BY l.tapped_at DESC
-    ''',
-      [sessionId],
-    );
+    ''', [sessionId]);
 
     return rows
         .map(
@@ -815,7 +769,6 @@ class TapTrackRepository {
               fullName: row['full_name'] as String,
               program: row['program'] as String,
               nfcUid: row['nfc_uid'] as String?,
-              section: row['section'] as String? ?? '',
               nfcUidHash: row['nfc_uid_hash'] as String?,
               createdAt: DateTime.parse(row['s_created_at'] as String),
               updatedAt: DateTime.parse(row['s_updated_at'] as String),
@@ -828,8 +781,7 @@ class TapTrackRepository {
   Future<List<StoredSessionReport>> listAllClosedSessionsWithCourse(
     String professorId,
   ) async {
-    final rows = await _db.rawQuery(
-      '''
+    final rows = await _db.rawQuery('''
       SELECT ses.*,
              c.id AS c_id, c.professor_id AS c_prof_id, c.code AS c_code,
              c.section AS c_section, c.title AS c_title, c.color_token AS c_color,
@@ -847,9 +799,7 @@ class TapTrackRepository {
         AND c.deleted_at IS NULL
       GROUP BY ses.id
       ORDER BY ses.closed_at DESC
-    ''',
-      [professorId],
-    );
+    ''', [professorId]);
 
     return rows
         .map(
@@ -876,16 +826,13 @@ class TapTrackRepository {
   }
 
   Future<List<Student>> listStudentsByCourse(String courseId) async {
-    final rows = await _db.rawQuery(
-      '''
+    final rows = await _db.rawQuery('''
       SELECT s.*
       FROM students s
       INNER JOIN enrollments e ON e.student_id = s.id
       WHERE e.course_id = ? AND e.deleted_at IS NULL AND s.deleted_at IS NULL
       ORDER BY s.full_name ASC
-    ''',
-      [courseId],
-    );
+    ''', [courseId]);
     return rows.map(_mapStudent).toList();
   }
 
@@ -908,13 +855,15 @@ class TapTrackRepository {
     for (final sch in daySchedules) {
       final course = courseById[sch.courseId];
       if (course != null && seenCourseIds.add(course.id)) {
-        items.add((course: course, timeLabel: _formatTime12h(sch.startTime)));
+        items.add((
+          course: course,
+          timeLabel: _formatTime12h(sch.startTime),
+        ));
       }
     }
 
     // Include courses with a session today even if not in weekly schedules.
-    final todaySessionRows = await _db.rawQuery(
-      '''
+    final todaySessionRows = await _db.rawQuery('''
       SELECT s.course_id, MIN(s.started_at) AS first_start
       FROM sessions s
       INNER JOIN courses c ON c.id = s.course_id
@@ -924,9 +873,7 @@ class TapTrackRepository {
         AND c.deleted_at IS NULL
       GROUP BY s.course_id
       ORDER BY first_start ASC
-    ''',
-      [professorId, '$datePrefix%'],
-    );
+    ''', [professorId, '$datePrefix%']);
 
     for (final row in todaySessionRows) {
       final cid = row['course_id'] as String;
@@ -956,15 +903,12 @@ class TapTrackRepository {
       var absent = 0;
       if (sessionRows.isNotEmpty) {
         final sid = sessionRows.first['id'] as String;
-        final counts = await _db.rawQuery(
-          '''
+        final counts = await _db.rawQuery('''
           SELECT status, COUNT(*) AS cnt
           FROM attendance_logs
           WHERE session_id = ? AND deleted_at IS NULL
           GROUP BY status
-        ''',
-          [sid],
-        );
+        ''', [sid]);
         for (final c in counts) {
           final cnt = (c['cnt'] as int?) ?? 0;
           switch (AttendanceStatus.fromDb(c['status'] as String)) {
@@ -1032,229 +976,6 @@ class TapTrackRepository {
     );
   }
 
-  Future<Student> createStudentAccount({
-    required String srCode,
-    required String fullName,
-    required String program,
-    required String section,
-  }) async {
-    final now = DateTime.now().toIso8601String();
-    final id = _uuid.v4();
-    await _db.insert('students', {
-      'id': id,
-      'sr_code': srCode.trim(),
-      'full_name': fullName.trim(),
-      'program': program.trim(),
-      'section': section.trim(),
-      'local_account': 1,
-      'created_at': now,
-      'updated_at': now,
-    });
-    return (await findStudentById(id))!;
-  }
-
-  Future<void> markStudentAccount(String id) async {
-    await _db.update(
-      'students',
-      {'local_account': 1},
-      where: 'id = ? AND local_account = 0',
-      whereArgs: [id],
-    );
-  }
-
-  Future<Student?> findStudentById(String id) async {
-    final rows = await _db.query(
-      'students',
-      where: 'id = ? AND deleted_at IS NULL',
-      whereArgs: [id],
-    );
-    return rows.isEmpty ? null : _mapStudent(rows.single);
-  }
-
-  Future<List<Student>> listStudents({bool localAccountsOnly = false}) async {
-    final rows = await _db.query(
-      'students',
-      where: localAccountsOnly
-          ? 'deleted_at IS NULL AND local_account = 1'
-          : 'deleted_at IS NULL',
-      orderBy: 'full_name COLLATE NOCASE',
-    );
-    return rows.map(_mapStudent).toList();
-  }
-
-  Future<void> enrollStudents(String courseId, Iterable<String> studentIds) =>
-      _db.transaction((txn) async {
-        final now = DateTime.now().toIso8601String();
-        for (final id in studentIds.toSet()) {
-          await _enroll(txn, courseId, id, now);
-        }
-      });
-
-  Future<void> _enroll(
-    DatabaseExecutor db,
-    String courseId,
-    String id,
-    String now,
-  ) async {
-    await db.rawInsert(
-      """
-      INSERT INTO enrollments (id, course_id, student_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(course_id, student_id) DO UPDATE
-        SET deleted_at = NULL, updated_at = excluded.updated_at, sync_status = 'pending'
-        WHERE enrollments.deleted_at IS NOT NULL
-    """,
-      [_uuid.v4(), courseId, id, now, now],
-    );
-  }
-
-  Future<List<ScheduleItem>> listStudentSchedules(String id) async {
-    final rows = await _db.rawQuery(
-      """
-      SELECT sch.*, c.code AS course_code, c.section AS course_section, c.title AS course_title
-      FROM enrollments e JOIN courses c ON c.id = e.course_id
-      JOIN schedules sch ON sch.course_id = c.id
-      WHERE e.student_id = ? AND e.deleted_at IS NULL
-        AND c.deleted_at IS NULL AND sch.deleted_at IS NULL
-    """,
-      [id],
-    );
-    final items = rows.map(_mapSchedule).toList();
-    final imported = await _db.query(
-      'student_schedules',
-      where: 'student_id = ?',
-      whereArgs: [id],
-    );
-    for (final row in imported) {
-      final item = _mapSchedule({...row, 'course_id': row['id']});
-      if (!items.any(
-        (i) =>
-            i.courseCode == item.courseCode &&
-            i.courseSection == item.courseSection &&
-            i.dayOfWeek == item.dayOfWeek &&
-            i.startTime == item.startTime,
-      )) {
-        items.add(item);
-      }
-    }
-    return items..sort((a, b) {
-      final day = a.dayOfWeek.compareTo(b.dayOfWeek);
-      return day == 0 ? a.startTime.compareTo(b.startTime) : day;
-    });
-  }
-
-  Future<int> importStudentSchedules(String id, List<SchedielDraft> drafts) =>
-      _db.transaction((txn) async {
-        final now = DateTime.now().toIso8601String();
-        var imported = 0;
-        for (final draft in drafts) {
-          await txn.insert('student_schedules', {
-            'id': _uuid.v4(),
-            'student_id': id,
-            'course_code': draft.courseCode,
-            'course_section': draft.section,
-            'course_title': draft.courseTitle,
-            'day_of_week': draft.dayOfWeek,
-            'start_time': draft.startTime,
-            'end_time': draft.endTime,
-            'room': draft.room,
-            'created_at': now,
-            'updated_at': now,
-          }, conflictAlgorithm: ConflictAlgorithm.ignore);
-          final changed = await txn.rawQuery('SELECT changes() AS count');
-          imported += changed.single['count'] as int;
-        }
-        return imported;
-      });
-
-  Future<Student> registerSchoolId({
-    required String srCode,
-    required String fullName,
-    required String program,
-    required String section,
-    required String nfcUid,
-    String? courseId,
-    String? localAccountId,
-    String? remoteRegistrationId,
-  }) async {
-    final code = srCode.trim();
-    final name = fullName.trim();
-    final subject = program.trim();
-    final group = section.trim();
-    final uid = normalizeUid(nfcUid);
-    if ([code, name, subject, group, uid].any((value) => value.isEmpty)) {
-      throw const FormatException('Complete student details');
-    }
-    final now = DateTime.now().toIso8601String();
-    return _db.transaction((txn) async {
-      final rows = await txn.query(
-        'students',
-        where: 'sr_code = ? OR nfc_uid = ?',
-        whereArgs: [code, uid],
-      );
-      final existing = rows.isEmpty ? null : rows.first;
-      if (rows.length > 1 ||
-          (existing != null &&
-              (existing['deleted_at'] != null ||
-                  existing['sr_code'] != code ||
-                  (existing['nfc_uid'] != null &&
-                      existing['nfc_uid'] != uid))) ||
-          (localAccountId != null &&
-              (existing?['id'] != localAccountId ||
-                  existing?['local_account'] != 1))) {
-        throw StateError('Card or SR code already linked');
-      }
-      final studentId = existing?['id'] as String? ?? _uuid.v4();
-      if (remoteRegistrationId == null || existing?['nfc_uid'] == null) {
-        final values = {
-          'full_name': name,
-          'program': subject,
-          'section': group,
-          'nfc_uid': uid,
-          'nfc_uid_hash': hashUid(uid),
-          'updated_at': now,
-          'sync_status': 'pending',
-        };
-        if (existing == null) {
-          await txn.insert('students', {
-            ...values,
-            'id': studentId,
-            'sr_code': code,
-            'created_at': now,
-          });
-        } else {
-          await txn.update(
-            'students',
-            values,
-            where: 'id = ?',
-            whereArgs: [studentId],
-          );
-        }
-      }
-      if (localAccountId != null || remoteRegistrationId != null) {
-        await txn.insert('pending_registrations', {
-          'id': remoteRegistrationId ?? _uuid.v4(),
-          'sr_code': code,
-          'full_name': name,
-          'program': subject,
-          'section': group,
-          'nfc_uid': uid,
-          'status': remoteRegistrationId == null ? 'outbox' : 'installed',
-          'sync_status': remoteRegistrationId == null ? 'pending' : 'synced',
-          'created_at': now,
-          'updated_at': now,
-        }, conflictAlgorithm: ConflictAlgorithm.ignore);
-      }
-      if (courseId != null) await _enroll(txn, courseId, studentId, now);
-      final saved = await txn.query(
-        'students',
-        where: 'id = ?',
-        whereArgs: [studentId],
-      );
-      return _mapStudent(saved.single);
-    });
-  }
-
   Future<bool> _isEnrolled(String courseId, String studentId) async {
     final rows = await _db.query(
       'enrollments',
@@ -1264,6 +985,23 @@ class TapTrackRepository {
       limit: 1,
     );
     return rows.isNotEmpty;
+  }
+
+  Future<void> _ensureEnrolled(
+    String courseId,
+    String studentId, {
+    DateTime? now,
+  }) async {
+    if (await _isEnrolled(courseId, studentId)) return;
+    final ts = (now ?? DateTime.now()).toIso8601String();
+    await _db.insert('enrollments', {
+      'id': _uuid.v4(),
+      'course_id': courseId,
+      'student_id': studentId,
+      'sync_status': 'pending',
+      'created_at': ts,
+      'updated_at': ts,
+    });
   }
 
   Future<Student> _upsertStudent({
@@ -1336,16 +1074,8 @@ class TapTrackRepository {
     required DateTime tapTime,
     String? nfcUid,
     AttendanceStatus? statusOverride,
-    bool enroll = false,
-  }) => _db.transaction((txn) async {
-    final rows = await txn.query(
-      'sessions',
-      columns: ['id'],
-      where: 'id = ? AND closed_at IS NULL AND deleted_at IS NULL',
-      whereArgs: [session.id],
-    );
-    if (rows.isEmpty) throw StateError('Session closed');
-    final existingRows = await txn.query(
+  }) async {
+    final existingRows = await _db.query(
       'attendance_logs',
       where: 'session_id = ? AND student_id = ? AND deleted_at IS NULL',
       whereArgs: [session.id, student.id],
@@ -1372,8 +1102,7 @@ class TapTrackRepository {
             : AttendanceStatus.present);
     final tsIso = tapTime.toIso8601String();
 
-    if (enroll) await _enroll(txn, session.courseId, student.id, tsIso);
-    await txn.insert('attendance_logs', {
+    await _db.insert('attendance_logs', {
       'id': _uuid.v4(),
       'session_id': session.id,
       'student_id': student.id,
@@ -1392,7 +1121,7 @@ class TapTrackRepository {
       nfcUid: nfcUid ?? student.nfcUid,
       tappedAt: tapTime,
     );
-  });
+  }
 
   static String _formatTime12h(String hhmm) {
     final parts = hhmm.split(':');
@@ -1452,7 +1181,6 @@ class TapTrackRepository {
     fullName: row['full_name'] as String,
     program: row['program'] as String,
     nfcUid: row['nfc_uid'] as String?,
-    section: row['section'] as String? ?? '',
     nfcUidHash: row['nfc_uid_hash'] as String?,
     createdAt: DateTime.parse(row['created_at'] as String),
     updatedAt: DateTime.parse(row['updated_at'] as String),

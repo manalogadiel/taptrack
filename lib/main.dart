@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/data/db/app_database.dart';
@@ -7,349 +5,215 @@ import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
 import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
-import 'package:taptrack/services/sync/cloud_registration_sync_service.dart';
-import 'package:taptrack/services/widget/home_widget_snapshot_service.dart';
 import 'package:taptrack/ui/screens/home_screen.dart';
 import 'package:taptrack/ui/screens/onboarding_screen.dart';
+import 'package:taptrack/ui/screens/pdfs_screen.dart';
 import 'package:taptrack/ui/screens/scanner_screen.dart';
 import 'package:taptrack/ui/screens/schedule_screen.dart';
 import 'package:taptrack/ui/screens/settings_screen.dart';
 import 'package:taptrack/ui/screens/student_digital_id_screen.dart';
 import 'package:taptrack/ui/shell/main_shell.dart';
-import 'package:taptrack/ui/widgets/floating_bottom_nav.dart';
-import 'package:taptrack/ui/widgets/register_student.dart';
+import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final database = await AppDatabase.openDefault();
   final repository = TapTrackRepository(database);
+  final pinLockService = PinLockService();
+  final nfcService = AndroidNfcService();
+
   runApp(
     TapTrackApp(
       repository: repository,
-      pinLockService: PinLockService(),
-      nfcService: AndroidNfcService(),
-      cloud: CloudRegistrationSyncService(repository),
+      pinLockService: pinLockService,
+      nfcService: nfcService,
     ),
   );
 }
 
+/// Root TapTrack Flutter widget coordinating theme, PIN lock, and active mode.
 class TapTrackApp extends StatefulWidget {
   const TapTrackApp({
     super.key,
     required this.repository,
     required this.pinLockService,
     required this.nfcService,
-    this.cloud,
   });
 
   final TapTrackRepository repository;
   final PinLockService pinLockService;
   final NfcScannerService nfcService;
-  final CloudRegistrationSyncService? cloud;
 
   @override
   State<TapTrackApp> createState() => _TapTrackAppState();
 }
 
-class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
-  final _navigator = GlobalKey<NavigatorState>();
-  final _widgetService = HomeWidgetSnapshotService();
+class _TapTrackAppState extends State<TapTrackApp> {
   ThemeMode _themeMode = ThemeMode.system;
   bool _loading = true;
+  AppRole? _role;
   Professor? _professor;
   Student? _student;
-  NavTab _studentTab = NavTab.schedule;
-  bool _scannerOpen = false;
-  bool _syncing = false;
-  bool _syncAgain = false;
-  bool _foreground = true;
-  Timer? _syncTimer;
-  RegistrationSyncResult? _syncResult;
-  int _snapshotRequest = 0;
-  String? get _profileId => _professor?.id ?? _student?.id;
-  AppRole? get _role => _professor != null
-      ? AppRole.professor
-      : (_student == null ? null : AppRole.student);
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _widgetService.listenForLinks(() => unawaited(_readWidgetLink()));
-    unawaited(_restoreState());
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _widgetService.stopListening();
-    _syncTimer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
-    if (_foreground) {
-      unawaited(_syncRegistrations());
-      unawaited(_publishWidget());
-      unawaited(_readWidgetLink());
-    }
+    _restoreState();
   }
 
   Future<void> _restoreState() async {
-    await widget.pinLockService.migrateLegacyPin((hash) async {
-      final legacyProfessor = await widget.repository.getActiveProfessor();
-      if (legacyProfessor != null) {
-        await widget.repository.updateProfessorPin(legacyProfessor.id, hash);
-      }
-    });
     final role = await widget.pinLockService.getActiveRole();
-    final id = await widget.pinLockService.getActiveProfileId();
-    final professor = role == AppRole.professor
-        ? (id == null
-              ? await widget.repository.getActiveProfessor()
-              : await widget.repository.findProfessorById(id))
-        : null;
-    final student = role == AppRole.student && id != null
-        ? await widget.repository.findStudentById(id)
-        : null;
-    if (student != null) await widget.repository.markStudentAccount(student.id);
+    final prof = await widget.repository.getActiveProfessor();
+    Student? student;
+    final profileId = await widget.pinLockService.getActiveProfileId();
+    if (role == AppRole.student && profileId != null) {
+      final rows = await widget.repository.db.raw.query(
+        'students',
+        where: 'id = ? AND deleted_at IS NULL',
+        whereArgs: [profileId],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        final r = rows.first;
+        student = Student(
+          id: r['id'] as String,
+          srCode: r['sr_code'] as String,
+          fullName: r['full_name'] as String,
+          program: r['program'] as String,
+          nfcUid: r['nfc_uid'] as String?,
+          nfcUidHash: r['nfc_uid_hash'] as String?,
+          createdAt: DateTime.parse(r['created_at'] as String),
+          updatedAt: DateTime.parse(r['updated_at'] as String),
+        );
+      }
+    }
     if (!mounted) return;
     setState(() {
-      _professor = professor;
+      _role = role;
+      _professor = prof;
       _student = student;
       _loading = false;
     });
-    _syncTimer?.cancel();
-    if (_role != null && widget.cloud != null) {
-      _syncTimer = Timer.periodic(const Duration(seconds: 45), (_) {
-        if (_foreground) unawaited(_syncRegistrations());
-      });
-      unawaited(_syncRegistrations());
-    }
-    unawaited(_publishWidget());
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_readWidgetLink());
-    });
   }
 
-  Future<void> _logout() async {
-    await widget.pinLockService.logoutSessionOnly();
-    if (!mounted) return;
-    _syncTimer?.cancel();
-    setState(() {
-      _professor = null;
-      _student = null;
-      _studentTab = NavTab.schedule;
-      _syncResult = null;
-    });
-    await _publishWidget();
-  }
-
-  Future<void> _syncRegistrations() async {
-    if (_syncing) {
-      _syncAgain = true;
-      return;
-    }
-    final cloud = widget.cloud;
-    final profile = _profileId;
-    final role = _role;
-    if (cloud == null || profile == null || role == null) return;
-    bool current() => mounted && _role == role && _profileId == profile;
-    _syncing = true;
-    try {
-      final result = await cloud.sync(
-        role: role,
-        profile: profile,
-        isCurrent: current,
-      );
-      if (current() && result != _syncResult) {
-        setState(() => _syncResult = result);
-      }
-    } catch (_) {
-      if (current()) {
-        setState(() => _syncResult = RegistrationSyncResult.needsAttention);
-      }
-    } finally {
-      _syncing = false;
-      if (_syncAgain) {
-        _syncAgain = false;
-        if (mounted) unawaited(_syncRegistrations());
-      }
-    }
-  }
-
-  Future<void> _publishWidget() async {
-    final request = ++_snapshotRequest;
-    final professor = _professor;
-    final student = _student;
-    final role = _role;
-    final items = professor != null
-        ? await widget.repository.listAllSchedules(professor.id)
-        : student != null
-        ? await widget.repository.listStudentSchedules(student.id)
-        : const <ScheduleItem>[];
-    if (mounted && request == _snapshotRequest) {
-      await _widgetService.publish(role, items);
-    }
-  }
-
-  Future<void> _readWidgetLink() async {
-    if (_loading || _navigator.currentState == null) return;
-    final uri = await _widgetService.takeScanLink();
-    if (uri?.scheme != 'taptrack' ||
-        uri?.host != 'scan' ||
-        _professor == null) {
-      return;
-    }
-    final id = uri!.queryParameters['courseId'];
-    if (id == null || id.isEmpty) return;
-    final course = await widget.repository.findCourseById(id);
-    if (mounted && course != null) await _launchScanner(course);
-  }
-
-  Future<void> _launchScanner(Course? course) async {
-    final professor = _professor;
-    if (_scannerOpen ||
-        course == null ||
-        professor == null ||
-        course.professorId != professor.id) {
-      return;
-    }
-    final navigator = _navigator.currentState;
-    if (navigator == null) return;
-    _scannerOpen = true;
-    try {
-      await navigator.push(
-        MaterialPageRoute<void>(
-          builder: (_) => ScannerScreen(
-            repository: widget.repository,
-            professor: professor,
-            course: course,
-            nfcService: widget.nfcService,
-          ),
+  Future<void> _launchScanner(BuildContext navContext, Course? course) async {
+    final prof = _professor;
+    if (prof == null || course == null) return;
+    await Navigator.of(navContext).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ScannerScreen(
+          repository: widget.repository,
+          professor: prof,
+          course: course,
+          nfcService: widget.nfcService,
         ),
-      );
-    } finally {
-      _scannerOpen = false;
-    }
-  }
-
-  void _scheduleChanged() => unawaited(_publishWidget());
-
-  Widget _settings() => SettingsScreen(
-    repository: widget.repository,
-    pinLockService: widget.pinLockService,
-    professor: _professor,
-    student: _student,
-    themeMode: _themeMode,
-    onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
-    onLogout: _logout,
-    cloud: widget.cloud,
-    syncResult: _syncResult,
-    onSyncChanged: _syncRegistrations,
-  );
-
-  Future<void> _registerCard(BuildContext context, Student student) async {
-    final saved = await registerStudent(
-      context,
-      repository: widget.repository,
-      reader: widget.nfcService,
-      account: student,
+      ),
     );
-    if (!mounted || saved == null || _student?.id != saved.id) return;
-    setState(() => _student = saved);
-    unawaited(_syncRegistrations());
   }
 
-  Widget _studentShell(Student student, BuildContext context) => Scaffold(
-    body: Stack(
-      children: [
-        Positioned.fill(
-          child: switch (_studentTab) {
-            NavTab.myId => StudentDigitalIdScreen(
-              student: student,
-              onRegister: () => _registerCard(context, student),
-            ),
-            NavTab.settings => _settings(),
-            _ => ScheduleScreen(
-              repository: widget.repository,
-              student: student,
-              onScheduleChanged: _scheduleChanged,
-            ),
-          },
-        ),
-        Positioned(
-          bottom: 14,
-          left: 16,
-          right: 16,
-          child: SafeArea(
-            top: false,
-            child: FloatingBottomNav(
-              activeTab: _studentTab,
-              onSelectTab: (tab) => setState(() => _studentTab = tab),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
+  Future<void> _switchToStudentMode(BuildContext navContext) async {
+    final existing = await widget.repository.findStudentBySrCode('00-00000');
+    final demoStudent =
+        existing ??
+        await widget.repository.saveLocalStudentProfile(
+          srCode: '00-00000',
+          fullName: 'Juan A. Dela Cruz',
+          program: 'BS Computer Science',
+        );
+    await widget.pinLockService.setActiveRole(AppRole.student);
+    await widget.pinLockService.setActiveProfileId(demoStudent.id);
+    if (!mounted) return;
+    setState(() {
+      _role = AppRole.student;
+      _student = demoStudent;
+    });
+  }
+
+  Future<void> _switchToProfessorMode(BuildContext navContext) async {
+    final hasPin = await widget.pinLockService.hasPin();
+    if (!hasPin || _professor == null) {
+      await widget.pinLockService.clearSessionState();
+      if (!mounted) return;
+      setState(() => _role = null);
+      return;
+    }
+
+    if (!navContext.mounted) return;
+    final ok = await PinPromptDialog.verifyWithDialog(
+      navContext,
+      widget.pinLockService,
+    );
+    if (ok && mounted) {
+      await widget.pinLockService.setActiveRole(AppRole.professor);
+      setState(() => _role = AppRole.professor);
+    }
+  }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    navigatorKey: _navigator,
-    title: 'TapTrack',
-    debugShowCheckedModeBanner: false,
-    theme: AppTheme.light(),
-    darkTheme: AppTheme.dark(),
-    themeMode: _themeMode,
-    home: Builder(
-      builder: (context) {
-        if (_loading) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        final professor = _professor;
-        final student = _student;
-        if (student != null) return _studentShell(student, context);
-        if (professor != null) {
-          return MainShell(
-            key: ValueKey(professor.id),
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'TapTrack',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      themeMode: _themeMode,
+      home: Builder(
+        builder: (homeContext) {
+          if (_loading) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+
+          if (_role == AppRole.student && _student != null) {
+            return StudentDigitalIdScreen(
+              student: _student!,
+              onSwitchToProfessor: () => _switchToProfessorMode(homeContext),
+            );
+          }
+
+          if (_role == AppRole.professor && _professor != null) {
+            final prof = _professor!;
+            return MainShell(
+              repository: widget.repository,
+              pinLockService: widget.pinLockService,
+              nfcService: widget.nfcService,
+              professor: prof,
+              onLaunchScanner: (c) => _launchScanner(homeContext, c),
+              homeTabBuilder: (ctx, refresh, launch) => HomeScreen(
+                repository: widget.repository,
+                professor: prof,
+                onCoursesChanged: refresh,
+                onStartAttendance: (c) => launch(c),
+              ),
+              scheduleTabBuilder: (ctx, refresh, launch) => ScheduleScreen(
+                repository: widget.repository,
+                professor: prof,
+                onScheduleChanged: refresh,
+                onStartAttendance: (c) => launch(c),
+              ),
+              pdfsTabBuilder: (ctx, _) => PdfsScreen(
+                repository: widget.repository,
+                professor: prof,
+              ),
+              settingsTabBuilder: (ctx, _) => SettingsScreen(
+                repository: widget.repository,
+                pinLockService: widget.pinLockService,
+                professor: prof,
+                themeMode: _themeMode,
+                onThemeModeChanged: (m) => setState(() => _themeMode = m),
+                onSwitchToStudentMode: () => _switchToStudentMode(homeContext),
+              ),
+            );
+          }
+
+          return OnboardingScreen(
             repository: widget.repository,
             pinLockService: widget.pinLockService,
-            nfcService: widget.nfcService,
-            professor: professor,
-            onLaunchScanner: _launchScanner,
-            homeTabBuilder: (_, refresh, launch) => HomeScreen(
-              repository: widget.repository,
-              professor: professor,
-              nfcService: widget.nfcService,
-              onCoursesChanged: () {
-                refresh();
-                _scheduleChanged();
-              },
-              onStartAttendance: launch,
-            ),
-            scheduleTabBuilder: (_, refresh, launch) => ScheduleScreen(
-              repository: widget.repository,
-              professor: professor,
-              onScheduleChanged: () {
-                refresh();
-                _scheduleChanged();
-              },
-              onStartAttendance: launch,
-            ),
-            settingsTabBuilder: (_, _) => _settings(),
+            onCompleted: (_, _) => _restoreState(),
           );
-        }
-        return OnboardingScreen(
-          repository: widget.repository,
-          pinLockService: widget.pinLockService,
-          onCompleted: (_, _) => _restoreState(),
-        );
-      },
-    ),
-  );
+        },
+      ),
+    );
+  }
 }

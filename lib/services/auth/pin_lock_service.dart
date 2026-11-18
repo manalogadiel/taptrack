@@ -49,20 +49,10 @@ class PinLockService {
     : _store = store ?? SecureKeyValueStore();
 
   static const _pinHashKey = 'taptrack.professor.pin_hash';
-  static const _legacyMigrated = 'taptrack.auth.v2_migrated';
   static const _activeRoleKey = 'taptrack.active.role';
   static const _activeProfileIdKey = 'taptrack.active.profile_id';
 
   final KeyValueStore _store;
-
-  Future<void> migrateLegacyPin(
-    Future<void> Function(String hash) install,
-  ) async {
-    if (await _store.read(_legacyMigrated) == '1') return;
-    final hash = await _store.read(_pinHashKey);
-    if (hash != null && hash.isNotEmpty) await install(hash);
-    await _store.write(_legacyMigrated, '1');
-  }
 
   Future<bool> hasPin() async {
     final stored = await _store.read(_pinHashKey);
@@ -95,15 +85,7 @@ class PinLockService {
 
   Future<String?> getActiveProfileId() => _store.read(_activeProfileIdKey);
 
-  Future<void> clearSessionState() => logoutSessionOnly();
-
-  Future<void> activateProfile(AppRole role, String id) async {
-    await logoutSessionOnly();
-    await setActiveProfileId(id);
-    await setActiveRole(role);
-  }
-
-  Future<void> logoutSessionOnly() async {
+  Future<void> clearSessionState() async {
     await _store.delete(_activeRoleKey);
     await _store.delete(_activeProfileIdKey);
   }

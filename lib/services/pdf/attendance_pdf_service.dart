@@ -15,24 +15,20 @@ class AttendancePdfService {
     required SessionRecord session,
     required List<SessionLogView> logs,
     Uint8List? logoBytes,
-    Set<AttendanceStatus>? statuses,
   }) async {
     final doc = pw.Document();
-    final included = statuses == null
-        ? logs
-        : logs.where((entry) => statuses.contains(entry.log.status)).toList();
 
-    final presentCount = included
+    final presentCount = logs
         .where((e) => e.log.status == AttendanceStatus.present)
         .length;
-    final lateCount = included
+    final lateCount = logs
         .where((e) => e.log.status == AttendanceStatus.late)
         .length;
-    final absentCount = included
+    final absentCount = logs
         .where((e) => e.log.status == AttendanceStatus.absent)
         .length;
 
-    final sortedLogs = [...included]
+    final sortedLogs = [...logs]
       ..sort((a, b) => a.student.fullName.compareTo(b.student.fullName));
 
     final dateLabel = _formatDate(session.startedAt);
@@ -186,14 +182,7 @@ class AttendancePdfService {
                 horizontal: 6,
                 vertical: 5,
               ),
-              headers: const [
-                '#',
-                'SR Code',
-                'Student Name',
-                'Method',
-                'Time In',
-                'Status',
-              ],
+              headers: const ['#', 'SR Code', 'Student Name', 'Method', 'Time In', 'Status'],
               data: [
                 for (var i = 0; i < sortedLogs.length; i++)
                   [

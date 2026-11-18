@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:taptrack/data/db/app_database.dart';
@@ -11,61 +9,6 @@ void main() {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   });
-
-  test(
-    'upgrades a v1 SQLite file and preserves student and pending rows',
-    () async {
-      final originalPath = await databaseFactory.getDatabasesPath();
-      final directory = await Directory.systemTemp.createTemp(
-        'taptrack-migration-',
-      );
-      await databaseFactory.setDatabasesPath(directory.path);
-      addTearDown(() async {
-        await databaseFactory.setDatabasesPath(originalPath);
-        await databaseFactory.deleteDatabase('${directory.path}/legacy.db');
-        await directory.delete();
-      });
-      final v1 = await databaseFactory.openDatabase(
-        '${directory.path}/legacy.db',
-        options: OpenDatabaseOptions(
-          version: 1,
-          onCreate: (db, _) async {
-            await db.execute(
-              'CREATE TABLE students (id TEXT PRIMARY KEY, sr_code TEXT)',
-            );
-            await db.execute(
-              'CREATE TABLE pending_registrations (id TEXT PRIMARY KEY, sr_code TEXT)',
-            );
-            await db.insert('students', {
-              'id': 'student',
-              'sr_code': '24-10000',
-            });
-            await db.insert('pending_registrations', {
-              'id': 'pending',
-              'sr_code': '24-10000',
-            });
-          },
-        ),
-      );
-      await v1.close();
-
-      final migrated = await AppDatabase.openDefault(fileName: 'legacy.db');
-      try {
-        expect(await migrated.raw.getVersion(), 2);
-        final student = (await migrated.raw.query('students')).single;
-        expect(student, containsPair('sr_code', '24-10000'));
-        expect(student, containsPair('section', ''));
-        expect(student, containsPair('local_account', 0));
-        expect(
-          (await migrated.raw.query('pending_registrations')).single,
-          containsPair('section', ''),
-        );
-        expect(await migrated.raw.query('student_schedules'), isEmpty);
-      } finally {
-        await migrated.close();
-      }
-    },
-  );
 
   group('AppDatabase & TapTrackRepository', () {
     late AppDatabase db;
@@ -80,7 +23,7 @@ void main() {
       await db.close();
     });
 
-    test('creates the v2 schema and rejects duplicate enrollment', () async {
+    test('creates all 8 sync-ready tables and rejects duplicate enrollment', () async {
       final tables = await db.raw.rawQuery(
         "SELECT name FROM sqlite_master WHERE type = 'table'",
       );
@@ -164,7 +107,10 @@ void main() {
       );
 
       final start = DateTime(2026, 11, 18, 8, 30);
-      final session = await repo.startSession(course.id, startedAt: start);
+      final session = await repo.startSession(
+        course.id,
+        startedAt: start,
+      );
 
       // Unregistered NFC card prompts registration
       final firstTap = await repo.recordNfcTap(
@@ -265,10 +211,7 @@ void main() {
       expect(summary.enrolledCount, 4);
 
       // Cross-course tap recognizes existing student needing enrollment in IT 2201
-      final sessionB = await repo.startSession(
-        secondCourseSession.id,
-        startedAt: start,
-      );
+      final sessionB = await repo.startSession(secondCourseSession.id, startedAt: start);
       final crossTap = await repo.recordNfcTap(
         sessionId: sessionB.id,
         rawUid: '04:DD:EE:FF',
@@ -287,192 +230,72 @@ void main() {
       expect(enrolledNow.attendanceStatus, AttendanceStatus.present);
     });
 
-    test(
-      'enrolls a registered section and finalizes absent students once',
-      () async {
-        final professor = await repo.saveProfessor(
-          name: 'Teacher',
-          department: 'CS',
-          pinHash: 'test',
-        );
-        final course = await repo.createCourse(
-          professorId: professor.id,
-          code: 'CS101',
-          section: 'A',
-          title: 'CS',
-        );
-        final student = await repo.registerSchoolId(
-          srCode: '24-10000',
-          fullName: 'Student',
-          program: 'CS',
-          section: 'A',
-          nfcUid: '04:11:22:33',
-        );
-        expect(student.section, 'A');
-        await repo.enrollStudents(course.id, [student.id, student.id]);
-        await repo.enrollStudents(course.id, [student.id]);
-        expect(await repo.listStudentsByCourse(course.id), hasLength(1));
-        final session = await repo.startSession(course.id);
-        final closed = await repo.closeSession(session.id);
-        final retried = await repo.closeSession(
-          session.id,
-          closedAt: closed.session.closedAt!.add(const Duration(minutes: 2)),
-        );
-        expect(closed.absentCount, 1);
-        expect(retried.absentCount, 1);
-        expect(retried.session.closedAt, closed.session.closedAt);
-        await expectLater(
-          repo.recordNfcTap(sessionId: session.id, rawUid: student.nfcUid!),
-          throwsStateError,
-        );
-      },
-    );
+    test('imports Schediel items and returns multi-row Today Overview', () async {
+      final prof = await repo.saveProfessor(
+        name: 'Prof. Elena Santos',
+        department: 'CICS',
+        pinHash: 'salt:hash',
+      );
 
-    test(
-      'queues student registrations and preserves verified card bindings',
-      () async {
-        final student = await repo.createStudentAccount(
-          srCode: '24-10000',
-          fullName: 'Student',
-          program: 'CS',
-          section: 'A',
-        );
-        expect(await repo.listStudents(localAccountsOnly: true), hasLength(1));
-        await repo.registerSchoolId(
-          srCode: student.srCode,
-          fullName: student.fullName,
-          program: student.program,
-          section: student.section,
-          nfcUid: '04:11:22:33',
-          localAccountId: student.id,
-        );
-        final queued = await db.raw.query('pending_registrations');
-        expect(queued.single, containsPair('status', 'outbox'));
-        expect(queued.single, containsPair('section', 'A'));
-        await expectLater(
-          repo.registerSchoolId(
-            remoteRegistrationId: 'remote-pending',
-            srCode: student.srCode,
-            fullName: 'Other',
-            program: 'IT',
-            section: 'B',
-            nfcUid: '04:22:33:44',
-          ),
-          throwsStateError,
-        );
-        final saved = await repo.findStudentById(student.id);
-        expect(saved?.nfcUid, '04:11:22:33');
-        expect(saved?.section, 'A');
-      },
-    );
+      await repo.importSchedielItems(prof.id, const [
+        SchedielDraft(
+          courseCode: 'CS 3103',
+          section: 'Sec A',
+          courseTitle: 'Operating Systems',
+          dayOfWeek: DateTime.wednesday,
+          startTime: '08:30',
+          endTime: '10:00',
+          room: 'Lab 304',
+        ),
+        SchedielDraft(
+          courseCode: 'IT 2201',
+          section: 'Sec B',
+          courseTitle: 'Networking',
+          dayOfWeek: DateTime.wednesday,
+          startTime: '13:30',
+          endTime: '15:00',
+          room: 'Rm 202',
+        ),
+      ]);
 
-    test(
-      'imports student schedules once and keeps them private to the profile',
-      () async {
-        final first = await repo.createStudentAccount(
-          srCode: '24-10000',
-          fullName: 'Student',
-          program: 'CS',
-          section: 'A',
-        );
-        final second = await repo.createStudentAccount(
-          srCode: '24-10001',
-          fullName: 'Student Two',
-          program: 'CS',
-          section: 'A',
-        );
-        const draft = SchedielDraft(
-          courseCode: 'CS101',
-          section: 'A',
-          courseTitle: 'CS',
-          dayOfWeek: 1,
-          startTime: '08:00',
-          endTime: '09:00',
-          room: 'R1',
-        );
-        expect(await repo.importStudentSchedules(first.id, [draft, draft]), 1);
-        expect(
-          (await repo.listStudentSchedules(first.id)).single.courseCode,
-          'CS101',
-        );
-        expect(await repo.listStudentSchedules(second.id), isEmpty);
-      },
-    );
-    test(
-      'imports Schediel items and returns multi-row Today Overview',
-      () async {
-        final prof = await repo.saveProfessor(
-          name: 'Prof. Elena Santos',
-          department: 'CICS',
-          pinHash: 'salt:hash',
-        );
+      final courses = await repo.listCoursesByProfessor(prof.id);
+      expect(courses.length, 2);
 
-        await repo.importSchedielItems(prof.id, const [
-          SchedielDraft(
-            courseCode: 'CS 3103',
-            section: 'Sec A',
-            courseTitle: 'Operating Systems',
-            dayOfWeek: DateTime.wednesday,
-            startTime: '08:30',
-            endTime: '10:00',
-            room: 'Lab 304',
-          ),
-          SchedielDraft(
-            courseCode: 'IT 2201',
-            section: 'Sec B',
-            courseTitle: 'Networking',
-            dayOfWeek: DateTime.wednesday,
-            startTime: '13:30',
-            endTime: '15:00',
-            room: 'Rm 202',
-          ),
-        ]);
+      final cs3103 = courses.firstWhere((c) => c.code == 'CS 3103');
+      final it2201 = courses.firstWhere((c) => c.code == 'IT 2201');
 
-        final courses = await repo.listCoursesByProfessor(prof.id);
-        expect(courses.length, 2);
+      final wednesdayMorning = DateTime(2026, 11, 18, 8, 35); // Wednesday
+      final s1 = await repo.startSession(cs3103.id, startedAt: wednesdayMorning);
+      await repo.registerAndCheckInNfc(
+        sessionId: s1.id,
+        courseId: cs3103.id,
+        nfcUid: '04:01:02:03',
+        srCode: '24-20001',
+        fullName: 'Student One',
+        program: 'BSCS',
+        at: wednesdayMorning,
+      );
 
-        final cs3103 = courses.firstWhere((c) => c.code == 'CS 3103');
-        final it2201 = courses.firstWhere((c) => c.code == 'IT 2201');
+      final s2 = await repo.startSession(it2201.id, startedAt: wednesdayMorning);
+      await repo.registerAndCheckInNfc(
+        sessionId: s2.id,
+        courseId: it2201.id,
+        nfcUid: '04:01:02:04',
+        srCode: '24-20002',
+        fullName: 'Student Two',
+        program: 'BSIT',
+        at: wednesdayMorning.add(const Duration(minutes: 20)),
+      );
 
-        final wednesdayMorning = DateTime(2026, 11, 18, 8, 35); // Wednesday
-        final s1 = await repo.startSession(
-          cs3103.id,
-          startedAt: wednesdayMorning,
-        );
-        await repo.registerAndCheckInNfc(
-          sessionId: s1.id,
-          courseId: cs3103.id,
-          nfcUid: '04:01:02:03',
-          srCode: '24-20001',
-          fullName: 'Student One',
-          program: 'BSCS',
-          at: wednesdayMorning,
-        );
-
-        final s2 = await repo.startSession(
-          it2201.id,
-          startedAt: wednesdayMorning,
-        );
-        await repo.registerAndCheckInNfc(
-          sessionId: s2.id,
-          courseId: it2201.id,
-          nfcUid: '04:01:02:04',
-          srCode: '24-20002',
-          fullName: 'Student Two',
-          program: 'BSIT',
-          at: wednesdayMorning.add(const Duration(minutes: 20)),
-        );
-
-        final overview = await repo.listTodayOverview(
-          professorId: prof.id,
-          day: wednesdayMorning,
-        );
-        expect(overview.length, 2);
-        expect(overview[0].courseCode, 'CS 3103');
-        expect(overview[0].presentCount, 1);
-        expect(overview[1].courseCode, 'IT 2201');
-        expect(overview[1].lateCount, 1);
-      },
-    );
+      final overview = await repo.listTodayOverview(
+        professorId: prof.id,
+        day: wednesdayMorning,
+      );
+      expect(overview.length, 2);
+      expect(overview[0].courseCode, 'CS 3103');
+      expect(overview[0].presentCount, 1);
+      expect(overview[1].courseCode, 'IT 2201');
+      expect(overview[1].lateCount, 1);
+    });
   });
 }

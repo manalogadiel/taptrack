@@ -1,259 +1,287 @@
 import 'package:flutter/material.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
-import 'package:taptrack/core/utils/pin_hasher.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
-import 'package:taptrack/services/sync/cloud_registration_sync_service.dart';
-import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
-import 'package:taptrack/ui/widgets/sliding_selector.dart';
 
-class SettingsScreen extends StatelessWidget {
+/// Settings screen for theme mode, 4-digit PIN management, and Student Mode switch.
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.repository,
     required this.pinLockService,
-    this.professor,
-    this.student,
+    required this.professor,
     required this.themeMode,
     required this.onThemeModeChanged,
-    required this.onLogout,
-    this.cloud,
-    this.syncResult,
-    this.onSyncChanged,
-  }) : assert((professor == null) != (student == null));
+    required this.onSwitchToStudentMode,
+  });
 
   final TapTrackRepository repository;
   final PinLockService pinLockService;
-  final Professor? professor;
-  final Student? student;
+  final Professor professor;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode> onThemeModeChanged;
-  final VoidCallback onLogout;
-  final CloudRegistrationSyncService? cloud;
-  final RegistrationSyncResult? syncResult;
-  final VoidCallback? onSyncChanged;
+  final VoidCallback onSwitchToStudentMode;
 
-  Future<void> _changePin(BuildContext context) async {
-    final saved = await repository.findProfessorById(professor!.id);
-    if (saved == null || !context.mounted) return;
-    final verified = await PinPromptDialog.verifyWithDialog(
-      context,
-      pinLockService,
-      title: 'Current PIN',
-      verifyPin: (pin) async => PinHasher.verifyPin(pin, saved.pinHash),
-    );
-    if (!verified || !context.mounted) return;
-    final pin = await showDialog<String>(
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  Future<void> _openChangePinDialog() async {
+    await showDialog<void>(
       context: context,
-      builder: (_) => const _NewPinDialog(),
+      builder: (_) => _ChangePinDialog(pinLockService: widget.pinLockService),
     );
-    if (pin != null) {
-      await repository.updateProfessorPin(saved.id, PinHasher.hashPin(pin));
-    }
-  }
-
-  Future<void> _syncSettings(BuildContext context) async {
-    final id = professor?.id ?? student!.id;
-    final connection = await cloud!.connection(id);
-    if (!context.mounted) return;
-    final edited = await showDialog<({CloudRegistrationConnection? value})>(
-      context: context,
-      builder: (_) => _SyncDialog(connection: connection),
-    );
-    if (edited == null) return;
-    await cloud!.configure(id, edited.value);
-    onSyncChanged?.call();
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    child: ListView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 112),
-      children: [
-        Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 18),
-        Material(
-          color: context.tt.surfaceElevated,
-          borderRadius: BorderRadius.circular(20),
-          child: ListTile(
-            leading: Icon(
-              professor == null ? Icons.badge_outlined : Icons.school_outlined,
-            ),
-            title: Text(professor?.name ?? student!.fullName),
-            subtitle: Text(professor == null ? 'Student' : 'Professor'),
-          ),
-        ),
-        const SizedBox(height: 24),
-        Text('Appearance', style: Theme.of(context).textTheme.labelLarge),
-        const SizedBox(height: 8),
-        SlidingSelector(
-          labels: const ['System', 'Dark', 'Light'],
-          index: const [
-            ThemeMode.system,
-            ThemeMode.dark,
-            ThemeMode.light,
-          ].indexOf(themeMode),
-          onSelect: (index) => onThemeModeChanged(
-            const [ThemeMode.system, ThemeMode.dark, ThemeMode.light][index],
-          ),
-        ),
-        const SizedBox(height: 20),
-        Material(
-          color: context.tt.surfaceElevated,
-          borderRadius: BorderRadius.circular(20),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              if (professor != null)
-                ListTile(
-                  leading: const Icon(Icons.pin_outlined),
-                  title: const Text('Change PIN'),
-                  onTap: () => _changePin(context),
-                ),
-              if (cloud != null)
-                ListTile(
-                  leading: const Icon(Icons.cloud_outlined),
-                  title: const Text('Registration Sync'),
-                  subtitle: Text(switch (syncResult) {
-                    RegistrationSyncResult.synced => 'Up to date',
-                    RegistrationSyncResult.offline => 'Waiting for internet',
-                    RegistrationSyncResult.needsAttention =>
-                      'Check sync settings',
-                    _ => 'Set up sync',
-                  }),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _syncSettings(context),
-                ),
-              ListTile(
-                leading: const Icon(Icons.logout_rounded),
-                title: const Text('Log Out'),
-                onTap: onLogout,
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _NewPinDialog extends StatefulWidget {
-  const _NewPinDialog();
-
-  @override
-  State<_NewPinDialog> createState() => _NewPinDialogState();
-}
-
-class _NewPinDialogState extends State<_NewPinDialog> {
-  final _pin = TextEditingController();
-
-  @override
-  void dispose() {
-    _pin.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('New PIN'),
-    content: TextField(
-      controller: _pin,
-      obscureText: true,
-      maxLength: 4,
-      onChanged: (_) => setState(() {}),
-      keyboardType: TextInputType.number,
-      decoration: const InputDecoration(
-        labelText: '4-digit PIN',
-        counterText: '',
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: RegExp(r'^\d{4}$').hasMatch(_pin.text)
-            ? () => Navigator.pop(context, _pin.text)
-            : null,
-        child: const Text('Save PIN'),
-      ),
-    ],
-  );
-}
-
-class _SyncDialog extends StatefulWidget {
-  const _SyncDialog({this.connection});
-  final CloudRegistrationConnection? connection;
-
-  @override
-  State<_SyncDialog> createState() => _SyncDialogState();
-}
-
-class _SyncDialogState extends State<_SyncDialog> {
-  late final _url = TextEditingController(
-    text: widget.connection?.endpoint.toString(),
-  );
-  final _token = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _url.dispose();
-    _token.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    try {
-      final existing = widget.connection;
-      final token =
-          _token.text.trim().isEmpty &&
-              existing?.endpoint.toString() == _url.text.trim()
-          ? existing!.token
-          : _token.text;
-      Navigator.pop(context, (
-        value: CloudRegistrationConnection(_url.text, token),
-      ));
-    } on FormatException {
-      setState(() => _error = 'Check URL and token');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Registration Sync'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 112),
         children: [
-          TextField(
-            controller: _url,
-            keyboardType: TextInputType.url,
-            decoration: const InputDecoration(labelText: 'HTTPS endpoint'),
+          Text(
+            'Settings',
+            style: Theme.of(context).textTheme.headlineSmall,
           ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _token,
-            obscureText: true,
-            decoration: InputDecoration(
-              labelText: widget.connection == null
-                  ? 'Access token'
-                  : 'Replace token',
-              errorText: _error,
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: tt.surfaceElevated,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: tt.accent.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(Icons.person_rounded, color: tt.accentLight),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.professor.name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        widget.professor.department,
+                        style: TextStyle(color: tt.textSecondary, fontSize: 12.5),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Appearance',
+            style: TextStyle(
+              color: tt.textSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: tt.surfaceElevated,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
+              children: [
+                _ThemeChip(
+                  label: 'System',
+                  selected: widget.themeMode == ThemeMode.system,
+                  onTap: () => widget.onThemeModeChanged(ThemeMode.system),
+                ),
+                _ThemeChip(
+                  label: 'Dark',
+                  selected: widget.themeMode == ThemeMode.dark,
+                  onTap: () => widget.onThemeModeChanged(ThemeMode.dark),
+                ),
+                _ThemeChip(
+                  label: 'Light',
+                  selected: widget.themeMode == ThemeMode.light,
+                  onTap: () => widget.onThemeModeChanged(ThemeMode.light),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Security & Mode',
+            style: TextStyle(
+              color: tt.textSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Material(
+            color: tt.surfaceElevated,
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.pin_rounded),
+                  title: const Text('Change Professor PIN'),
+                  subtitle: Text(
+                    '4-digit local access PIN',
+                    style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: _openChangePinDialog,
+                ),
+                ListTile(
+                  leading: const Icon(Icons.qr_code_2_rounded),
+                  title: const Text('Switch to Student Digital ID'),
+                  subtitle: Text(
+                    'Display rotating student check-in QR',
+                    style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: widget.onSwitchToStudentMode,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: tt.surfaceElevated,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.nfc_rounded, color: tt.accentLight, size: 20),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'School IDs use read-only hardware UID scanning (NfcA / MIFARE Classic on Android). Never formats or writes card sectors.',
+                    style: TextStyle(color: tt.textSecondary, fontSize: 12.5),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
       ),
-    ),
-    actions: [
-      if (widget.connection != null)
-        TextButton(
-          onPressed: () => Navigator.pop(context, (value: null)),
-          child: const Text('Disconnect'),
+    );
+  }
+}
+
+class _ThemeChip extends StatelessWidget {
+  const _ThemeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 38,
+          decoration: BoxDecoration(
+            color: selected ? tt.surfaceHighest : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? tt.textPrimary : tt.textSecondary,
+            ),
+          ),
         ),
-      FilledButton(onPressed: _save, child: const Text('Save')),
-    ],
-  );
+      ),
+    );
+  }
+}
+
+
+class _ChangePinDialog extends StatefulWidget {
+  const _ChangePinDialog({required this.pinLockService});
+
+  final PinLockService pinLockService;
+
+  @override
+  State<_ChangePinDialog> createState() => _ChangePinDialogState();
+}
+
+class _ChangePinDialogState extends State<_ChangePinDialog> {
+  final _pinCtrl = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _pinCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    return AlertDialog(
+      backgroundColor: tt.surface,
+      title: const Text('Update Professor PIN'),
+      content: TextField(
+        controller: _pinCtrl,
+        keyboardType: TextInputType.number,
+        obscureText: true,
+        maxLength: 4,
+        decoration: InputDecoration(
+          hintText: 'New 4-digit PIN',
+          counterText: '',
+          errorText: _error,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('Cancel', style: TextStyle(color: tt.textSecondary)),
+        ),
+        FilledButton(
+          onPressed: () async {
+            final next = _pinCtrl.text.trim();
+            if (!RegExp(r'^\d{4}$').hasMatch(next)) {
+              setState(() => _error = 'Enter 4 digits');
+              return;
+            }
+            await widget.pinLockService.setPin(next);
+            if (context.mounted) Navigator.of(context).pop();
+          },
+          child: const Text('Save PIN'),
+        ),
+      ],
+    );
+  }
 }

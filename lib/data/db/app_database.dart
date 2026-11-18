@@ -11,27 +11,23 @@ class AppDatabase {
     final db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 1,
         singleInstance: false,
         onConfigure: _onConfigure,
         onCreate: _onCreate,
-        onUpgrade: _onUpgrade,
       ),
     );
     return AppDatabase._(db);
   }
 
-  static Future<AppDatabase> openDefault({
-    String fileName = 'taptrack.db',
-  }) async {
+  static Future<AppDatabase> openDefault({String fileName = 'taptrack.db'}) async {
     final dir = await getDatabasesPath();
     final fullPath = p.join(dir, fileName);
     final db = await openDatabase(
       fullPath,
-      version: 2,
+      version: 1,
       onConfigure: _onConfigure,
       onCreate: _onCreate,
-      onUpgrade: _onUpgrade,
     );
     return AppDatabase._(db);
   }
@@ -39,38 +35,6 @@ class AppDatabase {
   static Future<void> _onConfigure(Database db) async {
     await db.execute('PRAGMA foreign_keys = ON');
   }
-
-  static Future<void> _onUpgrade(Database db, int from, int to) async {
-    if (from < 2) {
-      await db.execute(
-        "ALTER TABLE students ADD COLUMN section TEXT NOT NULL DEFAULT ''",
-      );
-      await db.execute(
-        'ALTER TABLE students ADD COLUMN local_account INTEGER NOT NULL DEFAULT 0',
-      );
-      await db.execute(
-        "ALTER TABLE pending_registrations ADD COLUMN section TEXT NOT NULL DEFAULT ''",
-      );
-      await _createStudentSchedules(db);
-    }
-  }
-
-  static Future<void> _createStudentSchedules(Database db) => db.execute('''
-    CREATE TABLE student_schedules (
-      id TEXT PRIMARY KEY,
-      student_id TEXT NOT NULL REFERENCES students(id) ON DELETE CASCADE,
-      course_code TEXT NOT NULL,
-      course_section TEXT NOT NULL,
-      course_title TEXT NOT NULL,
-      day_of_week INTEGER NOT NULL,
-      start_time TEXT NOT NULL,
-      end_time TEXT NOT NULL,
-      room TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      UNIQUE(student_id, course_code, course_section, day_of_week, start_time)
-    )
-  ''');
 
   static Future<void> _onCreate(Database db, int version) async {
     await db.execute('''
@@ -125,8 +89,6 @@ class AppDatabase {
         sr_code TEXT NOT NULL UNIQUE,
         full_name TEXT NOT NULL,
         program TEXT NOT NULL,
-        section TEXT NOT NULL DEFAULT '',
-        local_account INTEGER NOT NULL DEFAULT 0,
         nfc_uid TEXT UNIQUE,
         nfc_uid_hash TEXT,
         sync_status TEXT NOT NULL DEFAULT 'pending',
@@ -188,7 +150,6 @@ class AppDatabase {
         full_name TEXT NOT NULL,
         program TEXT NOT NULL,
         nfc_uid TEXT,
-        section TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT 'pending',
         sync_status TEXT NOT NULL DEFAULT 'pending',
         created_at TEXT NOT NULL,
@@ -197,12 +158,15 @@ class AppDatabase {
       )
     ''');
 
-    await _createStudentSchedules(db);
-    await db.execute('CREATE INDEX idx_students_nfc_uid ON students(nfc_uid)');
+    await db.execute(
+      'CREATE INDEX idx_students_nfc_uid ON students(nfc_uid)',
+    );
     await db.execute(
       'CREATE INDEX idx_schedules_day ON schedules(day_of_week)',
     );
-    await db.execute('CREATE INDEX idx_sessions_course ON sessions(course_id)');
+    await db.execute(
+      'CREATE INDEX idx_sessions_course ON sessions(course_id)',
+    );
     await db.execute(
       'CREATE INDEX idx_logs_session ON attendance_logs(session_id)',
     );

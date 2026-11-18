@@ -1,8 +1,0 @@
-name = "taptrack-registration"
-main = "registration-worker.mjs"
-compatibility_date = "2025-05-01"
-
-[[d1_databases]]
-binding = "DB"
-database_name = "taptrack-registration"
-database_id = "replace-with-your-d1-database-id"

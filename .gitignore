@@ -47,6 +47,3 @@ migrate_working_dir/
 google-services.json
 GoogleService-Info.plist
 .superpowers/
-
-/cloud/wrangler.local.toml
-/cloud/.wrangler/

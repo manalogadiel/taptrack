@@ -2,76 +2,153 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
-import 'package:taptrack/ui/widgets/sliding_selector.dart';
 
-enum NavTab { home, schedule, myId, settings }
+enum NavTab { home, schedule, pdfs, settings }
 
+/// Unified frosted translucent bottom navigation dock with raised center NFC button.
 class FloatingBottomNav extends StatelessWidget {
   const FloatingBottomNav({
     super.key,
     required this.activeTab,
     required this.onSelectTab,
-    this.onScanTap,
+    required this.onScanTap,
   });
 
   final NavTab activeTab;
   final ValueChanged<NavTab> onSelectTab;
-  final VoidCallback? onScanTap;
+  final VoidCallback onScanTap;
 
   @override
   Widget build(BuildContext context) {
-    final tabs = onScanTap == null
-        ? const [NavTab.schedule, NavTab.myId, NavTab.settings]
-        : const [NavTab.home, NavTab.schedule, NavTab.settings];
-    return Row(
-      children: [
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(28),
+    final tt = context.tt;
+    return SizedBox(
+      height: 68,
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(32),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-              child: SlidingSelector(
-                labels: [
-                  for (final tab in tabs)
-                    switch (tab) {
-                      NavTab.home => 'Home',
-                      NavTab.schedule => 'Schedule',
-                      NavTab.myId => 'My ID',
-                      NavTab.settings => 'Settings',
-                    },
-                ],
-                icons: [
-                  for (final tab in tabs)
-                    switch (tab) {
-                      NavTab.home => Icons.home_rounded,
-                      NavTab.schedule => Icons.calendar_today_rounded,
-                      NavTab.myId => Icons.badge_outlined,
-                      NavTab.settings => Icons.settings_rounded,
-                    },
-                ],
-                index: tabs.indexOf(activeTab),
-                onSelect: (index) => onSelectTab(tabs[index]),
+              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: Container(
+                height: 54,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  color: tt.dockSurface,
+                  borderRadius: BorderRadius.circular(32),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x4D000000),
+                      blurRadius: 24,
+                      offset: Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    _DockTabItem(
+                      label: 'Home',
+                      active: activeTab == NavTab.home,
+                      onTap: () => onSelectTab(NavTab.home),
+                    ),
+                    _DockTabItem(
+                      label: 'Schedule',
+                      active: activeTab == NavTab.schedule,
+                      onTap: () => onSelectTab(NavTab.schedule),
+                    ),
+                    const SizedBox(width: 68),
+                    _DockTabItem(
+                      label: 'PDFs',
+                      active: activeTab == NavTab.pdfs,
+                      onTap: () => onSelectTab(NavTab.pdfs),
+                    ),
+                    _DockTabItem(
+                      label: 'Settings',
+                      active: activeTab == NavTab.settings,
+                      onTap: () => onSelectTab(NavTab.settings),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        if (onScanTap != null) ...[
-          const SizedBox(width: 10),
-          SizedBox.square(
-            dimension: 54,
-            child: IconButton.filled(
-              key: const Key('nav_scan_btn'),
-              tooltip: 'Scan attendance',
-              onPressed: onScanTap,
-              style: IconButton.styleFrom(
-                backgroundColor: context.tt.accent,
-                foregroundColor: Colors.white,
+          Positioned(
+            top: 0,
+            child: Semantics(
+              button: true,
+              label: 'Start NFC Attendance Scan',
+              child: GestureDetector(
+                key: const Key('nav_center_nfc_btn'),
+                onTap: onScanTap,
+                child: Container(
+                  width: 58,
+                  height: 58,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFF60A5FA),
+                        Color(0xFF3B82F6),
+                        Color(0xFF1D4ED8),
+                      ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Color(0x663B82F6),
+                        blurRadius: 20,
+                        offset: Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.contactless_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
               ),
-              icon: const Icon(Icons.nfc_rounded),
             ),
           ),
         ],
-      ],
+      ),
+    );
+  }
+}
+
+class _DockTabItem extends StatelessWidget {
+  const _DockTabItem({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: onTap,
+        child: Center(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              letterSpacing: -0.2,
+              color: active ? tt.textPrimary : tt.textSecondary,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

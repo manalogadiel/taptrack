@@ -8,25 +8,25 @@ class PinPromptDialog extends StatefulWidget {
     super.key,
     required this.pinLockService,
     this.title = 'Enter Professor PIN',
-    this.verifyPin,
+    this.subtitle = 'Confirm your 4-digit local PIN to continue.',
   });
 
   final PinLockService pinLockService;
   final String title;
-  final Future<bool> Function(String)? verifyPin;
+  final String subtitle;
 
   static Future<bool> verifyWithDialog(
     BuildContext context,
     PinLockService pinLockService, {
     String title = 'Enter Professor PIN',
-    Future<bool> Function(String)? verifyPin,
+    String subtitle = 'Confirm your 4-digit local PIN to continue.',
   }) async {
     final result = await showDialog<bool>(
       context: context,
       builder: (_) => PinPromptDialog(
         pinLockService: pinLockService,
         title: title,
-        verifyPin: verifyPin,
+        subtitle: subtitle,
       ),
     );
     return result ?? false;
@@ -58,7 +58,7 @@ class _PinPromptDialogState extends State<PinPromptDialog> {
       _checking = true;
       _error = null;
     });
-    final ok = await (widget.verifyPin ?? widget.pinLockService.verifyPin)(pin);
+    final ok = await widget.pinLockService.verifyPin(pin);
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop(true);
@@ -80,6 +80,11 @@ class _PinPromptDialogState extends State<PinPromptDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Text(
+            widget.subtitle,
+            style: TextStyle(color: tt.textSecondary, fontSize: 13),
+          ),
+          const SizedBox(height: 16),
           TextField(
             key: const Key('pin_prompt_input'),
             controller: _controller,

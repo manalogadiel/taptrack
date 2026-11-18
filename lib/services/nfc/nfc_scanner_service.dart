@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/nfc_manager_android.dart';
+import 'package:nfc_manager/nfc_manager_ios.dart';
 
 /// Formats raw UID bytes into uppercase colon-separated hex (`04:AB:12:34`).
 String formatUidBytes(List<int> bytes) {
@@ -13,14 +14,7 @@ String formatUidBytes(List<int> bytes) {
 
 /// Extracts and normalizes a tag UID from heterogeneous platform tag maps.
 String? normalizeTagUid(Map<String, dynamic> tagData) {
-  const techKeys = [
-    'nfca',
-    'mifareclassic',
-    'isodep',
-    'mifareultralight',
-    'nfcb',
-    'nfcv',
-  ];
+  const techKeys = ['nfca', 'mifareclassic', 'isodep', 'mifareultralight', 'nfcb', 'nfcv'];
   for (final key in techKeys) {
     final section = tagData[key];
     if (section is Map) {
@@ -67,18 +61,14 @@ class NfcCooldownFilter {
   void clear() => _lastSeen.clear();
 }
 
-enum NfcHardwareState { enabled, disabled, unsupported }
-
 abstract class NfcScannerService {
-  Future<NfcHardwareState> hardwareState();
-  Future<bool> isAvailable() async =>
-      await hardwareState() == NfcHardwareState.enabled;
+  Future<bool> isAvailable();
   Future<void> startListening(void Function(String uid) onUid);
   Future<void> stopListening();
 }
 
 /// Read-only hardware NFC listener powered by `nfc_manager`.
-class AndroidNfcService extends NfcScannerService {
+class AndroidNfcService implements NfcScannerService {
   AndroidNfcService({NfcCooldownFilter? cooldownFilter})
     : _cooldown = cooldownFilter ?? NfcCooldownFilter();
 
@@ -86,54 +76,43 @@ class AndroidNfcService extends NfcScannerService {
   bool _active = false;
 
   @override
-  Future<NfcHardwareState> hardwareState() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
-      return NfcHardwareState.unsupported;
-    }
+  Future<bool> isAvailable() async {
     try {
-      return switch (await NfcManager.instance.checkAvailability()) {
-        NfcAvailability.enabled => NfcHardwareState.enabled,
-        NfcAvailability.disabled => NfcHardwareState.disabled,
-        NfcAvailability.unsupported => NfcHardwareState.unsupported,
-      };
+      final status = await NfcManager.instance.checkAvailability();
+      return status == NfcAvailability.enabled;
     } catch (_) {
-      return NfcHardwareState.unsupported;
+      return false;
     }
   }
 
-  Future<void> _operation = Future.value();
+  @override
+  Future<void> startListening(void Function(String uid) onUid) async {
+    if (_active) return;
+    final available = await isAvailable();
+    if (!available) return;
 
-  Future<void> _serialize(Future<void> Function() operation) {
-    final next = _operation.then((_) => operation());
-    _operation = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
-    return next;
+    _active = true;
+    await NfcManager.instance.startSession(
+      pollingOptions: const {NfcPollingOption.iso14443},
+      onDiscovered: (tag) {
+        final uid = _extractTagUid(tag);
+        if (uid != null && _cooldown.shouldAccept(uid)) {
+          onUid(uid);
+        }
+      },
+    );
   }
 
   @override
-  Future<void> startListening(void Function(String uid) onUid) =>
-      _serialize(() async {
-        if (_active || !await isAvailable()) return;
-        _cooldown.clear();
-        await NfcManager.instance.startSession(
-          pollingOptions: const {NfcPollingOption.iso14443},
-          onDiscovered: (tag) {
-            final uid = _extractTagUid(tag);
-            if (uid != null && _cooldown.shouldAccept(uid)) onUid(uid);
-          },
-        );
-        _active = true;
-      });
-
-  @override
-  Future<void> stopListening() => _serialize(() async {
+  Future<void> stopListening() async {
     if (!_active) return;
     _active = false;
     try {
       await NfcManager.instance.stopSession();
     } catch (_) {
-      // The OS can close a foreground session before the route exits.
+      // Safe no-op if the OS already closed the foreground reader session.
     }
-  });
+  }
 
   String? _extractTagUid(NfcTag tag) {
     if (defaultTargetPlatform == TargetPlatform.android) {
@@ -145,33 +124,34 @@ class AndroidNfcService extends NfcScannerService {
       if (nfcA != null && nfcA.tag.id.isNotEmpty) {
         return formatUidBytes(nfcA.tag.id);
       }
+    } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+      final mifare = MiFareIos.from(tag);
+      if (mifare != null && mifare.identifier.isNotEmpty) {
+        return formatUidBytes(mifare.identifier);
+      }
+      final iso7816 = Iso7816Ios.from(tag);
+      if (iso7816 != null && iso7816.identifier.isNotEmpty) {
+        return formatUidBytes(iso7816.identifier);
+      }
     }
     return null;
   }
 }
 
 /// Deterministic in-memory NFC test double for simulators and widget tests.
-class MockNfcService extends NfcScannerService {
-  MockNfcService({
-    NfcCooldownFilter? cooldownFilter,
-    this.available = true,
-    this.state,
-  }) : _cooldown = cooldownFilter ?? NfcCooldownFilter();
+class MockNfcService implements NfcScannerService {
+  MockNfcService({NfcCooldownFilter? cooldownFilter, this.available = true})
+    : _cooldown = cooldownFilter ?? NfcCooldownFilter();
 
   final NfcCooldownFilter _cooldown;
   final bool available;
-  final NfcHardwareState? state;
   void Function(String uid)? _listener;
 
   @override
-  Future<NfcHardwareState> hardwareState() async =>
-      state ??
-      (available ? NfcHardwareState.enabled : NfcHardwareState.unsupported);
+  Future<bool> isAvailable() async => available;
 
   @override
   Future<void> startListening(void Function(String uid) onUid) async {
-    if (!await isAvailable()) return;
-    _cooldown.clear();
     _listener = onUid;
   }
 

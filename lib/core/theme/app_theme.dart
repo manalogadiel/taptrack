@@ -221,11 +221,14 @@ extension FolderColorStyle on FolderColorToken {
 
 /// Application themes matching the borderless dark-hero visual system.
 class AppTheme {
+  static const String fontFamily = 'SFProDisplay';
+
   static ThemeData dark() {
     const tokens = TapTrackColors.dark;
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      fontFamily: fontFamily,
       scaffoldBackgroundColor: tokens.canvas,
       colorScheme: ColorScheme.dark(
         primary: tokens.accent,
@@ -278,6 +281,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.light,
+      fontFamily: fontFamily,
       scaffoldBackgroundColor: tokens.canvas,
       colorScheme: ColorScheme.light(
         primary: tokens.accent,

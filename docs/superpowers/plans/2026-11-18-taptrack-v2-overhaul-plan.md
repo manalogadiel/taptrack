@@ -8,6 +8,7 @@ Read these `SKILL.md` files before touching any UI or animation code:
 - `C:\Users\Diel\.gemini\config\skills\design-motion-principles\SKILL.md` & `C:\Users\Diel\.gemini\config\skills\interfaces-that-feel\SKILL.md` & `C:\Users\Diel\.gemini\config\skills\make-interfaces-feel-better\SKILL.md` — purposeful motion, tactile feedback, and state transitions.
 - `C:\Users\Diel\.gemini\config\skills\antislop\SKILL.md` & `C:\Users\Diel\.gemini\config\skills\antislop-ui\SKILL.md` — eliminate generic AI dark-mode clichés and verbose copy.
 - `C:\Users\Diel\.gemini\config\skills\better-ui\SKILL.md` & `C:\Users\Diel\.gemini\config\skills\better-typography\SKILL.md` — hierarchy, SF Pro Display optical sizing, and surface craft.
+- `C:\Users\Diel\.gemini\config\skills\impeccable\SKILL.md` & `C:\Users\Diel\.gemini\config\skills\apple-design\SKILL.md` — visual restraint and hardware-grade polish.
 
 ---
 
@@ -18,12 +19,12 @@ Read these `SKILL.md` files before touching any UI or animation code:
   - Modify: `lib/core/theme/app_theme.dart`
   - Create: `lib/ui/widgets/taptrack_brand_mark.dart`
 - **Changes:**
-  - Replace generic flat dark grays with a deep, layered carbon-indigo dark palette (e.g., `#06070B` base canvas, `#0D1017` primary surface, `#131824` elevated cards, `#1A2030` highest surface, subtle top-edge specular gradient luminance without hard 1px borders).
+  - Replace generic flat dark grays with a deep, layered carbon-indigo dark palette (`#06070B` base canvas, `#0D1017` primary surface, `#131824` elevated cards, `#1A2030` highest surface, subtle top-edge specular gradient luminance without hard 1px borders).
   - Keep **SF Pro Display** (`SFProDisplay`) across all typography with tight letter-spacing and tabular numerals.
   - Create a custom vector `TapTrackBrandMark` (minimalist geometric card + contactless wave) for the selector screen and headers.
   - Strip all verbose subtitles, helper paragraphs, and wordy empty states across every screen down to concise 1–3 word labels.
 
-### Task 2: Redesigned Account Selector & Offline Saved-Profile Logout
+### Task 2: Redesigned Account Selector, Strict Role Separation & Offline Saved-Profile Logout
 - **Files:**
   - Modify: `lib/services/auth/pin_lock_service.dart`
   - Modify: `lib/data/repositories/taptrack_repository.dart`
@@ -31,11 +32,11 @@ Read these `SKILL.md` files before touching any UI or animation code:
   - Modify: `lib/ui/screens/settings_screen.dart`
   - Modify: `lib/main.dart`
 - **Changes:**
-  - Add `logoutSessionOnly()` to `PinLockService` (clears `activeRole` / `activeProfileId` in session state **without** deleting the stored PIN hash or SQLite `professors` / `students` rows).
-  - Redesign `OnboardingScreen` into a sleek **Account Selector & Setup** screen:
-    - If saved Professor or Student profiles already exist on the device, show them at the top as instant one-tap profile cards (tapping a saved Professor card prompts the 4-digit PIN via `PinPromptDialog`; tapping a saved Student card enters Student Mode directly).
-    - Below saved profiles, provide clean minimal segmented/card triggers to add/edit a Professor or Student profile.
-  - Add a **Log Out** button in `SettingsScreen` (both Professor and Student modes) that calls `logoutSessionOnly()` and returns to the Account Selector while keeping all profile and schedule data offline on-device.
+  - **Strict QR Role Boundary:** Professor Mode **cannot** generate or display a Student Digital ID QR code. Only Student Mode can generate a student check-in QR. Remove `"Switch to Student Digital ID"` from Professor `SettingsScreen`.
+  - **Offline Logout (Keep Profile Saved):** Add `logoutSessionOnly()` to `PinLockService` (clears active session role/profile ID **without** deleting the stored PIN hash or SQLite `professors` / `students` rows). Add a **Log Out** button in `SettingsScreen` (both Professor and Student modes) that returns to the Account Selector while keeping all profiles saved offline on-device.
+  - **Sleek Account Selector (`OnboardingScreen`):**
+    - Display saved local Professor and Student profiles as instant one-tap cards at the top (tapping a saved Professor card prompts the 4-digit PIN via `PinPromptDialog`; tapping a saved Student card enters Student Mode directly).
+    - Provide clean minimal triggers below to register a new Professor or Student profile.
 
 ### Task 3: Icon-Only Bottom Navigation Bar (No PDFs Tab, Scanner on Right)
 - **Files:**
@@ -44,55 +45,69 @@ Read these `SKILL.md` files before touching any UI or animation code:
   - Delete or repurpose: `lib/ui/screens/pdfs_screen.dart` (move PDF viewing into Course Folder / Session flow)
 - **Changes:**
   - Remove the standalone `PDFs` tab and remove all text labels from the bottom navigation bar.
-  - **Professor Nav Layout:** Translucent frosted pill on the left/center containing **3 icon-only tabs** (`Home` icon, `Schedule` icon, `Settings` icon) with smooth spring-animated active indicator (`emil-design-eng`), and the prominent circular Cobalt **NFC Scanner button positioned on the RIGHT side** of the dock.
-  - **Student Nav Layout:** Icon-only dock with `Schedule` icon, `My ID` (NFC self-registration + QR) icon, and `Settings` icon.
+  - **Professor Nav Layout:** Translucent frosted pill on the left/center containing **3 icon-only tabs** (`Home` icon, `Schedule` icon, `Settings` icon) with a smooth spring-animated active pill/indicator (`emil-design-eng`), and the prominent circular Cobalt **NFC Scanner button positioned on the RIGHT side** of the dock.
+  - **Student Nav Layout:** Icon-only dock with `Schedule` icon, `My ID` (QR + NFC self-registration) icon, and `Settings` icon.
 
-### Task 4: 3D Glossy PVC ID Card with Animated Glowing Silhouette & Live Tapped Text
+### Task 4: Scanner Screen Overhaul — Modern `NFC | QR` Sliding Selector, In-Place QR Viewfinder with Ambient Glow, Explicit NFC Readiness & 3D Glossy Card
 - **Files:**
+  - Modify: `lib/services/nfc/nfc_scanner_service.dart`
   - Modify: `lib/ui/widgets/pvc_id_card_3d.dart`
   - Modify: `lib/ui/screens/scanner_screen.dart`
 - **Changes:**
-  - **Replace Person Photo with Glowing Vector Silhouette:** Remove `student_id_portrait.jpg` from the ID card center box; draw a clean vector bust/head-and-shoulders silhouette (`CustomPainter`) whose fill/rim glows in the active status color (`#3B82F6` blue waiting, `#22C55E` emerald present, `#F59E0B` amber late, `#EF4444` crimson error/unregistered).
-  - **Animated Breathing & Pulse Glow:** Drive the card's outer halo and silhouette glow with a smooth continuous breathing `AnimationController` (gentle sine pulse while waiting, energetic spring flare on scan/error).
-  - **Glossy Physical PVC Texture:** Layer a tilt-reactive specular highlight band, diagonal polycarbonate sheen, and fine micro-grain texture over the card face.
-  - **Live Student Info on Card Face:** Pass the latest scanned `Student?` into `PvcIdCard3D`. Smoothly cross-fade (`AnimatedSwitcher` with spring slide/fade) the card's crimson name band, program, QR data, and `ID No.` to display the **latest tapped student's real `fullName`, `program`, and `srCode`** (defaulting to `READY TO SCAN` / `Tap BatStateU ID` / `00-00000` before the first tap).
+  1. **Modern Sliding Mode Selector (`NFC` | `QR`) at Top:**
+     - Add a sleek spring-animated segmented sliding pill (`NFC` | `QR`) near the top of `ScannerScreen` (above the center stage).
+     - Remove the bottom `QR` button (leaving a clean bare icon+label `Manual` button above the primary `End Session` pill).
+  2. **In-Place Center Stage (`NFC` Card vs. `QR` Camera Viewfinder with Shared Ambient Glow):**
+     - When **`NFC`** is selected: Center stage displays the **3D Glossy PVC ID Card** (`PvcIdCard3D`).
+     - When **`QR`** is selected: The entire center stage smoothly morphs (`AnimatedSwitcher` with spring scale + fade) into an **in-place rounded `MobileScanner` camera viewfinder** (not a modal bottom sheet) wrapped in the **exact same animated breathing/pass/fail ambient light glow halo** (`#3B82F6` blue waiting, `#22C55E` green valid scan, `#F59E0B` amber late, `#EF4444` red invalid/expired QR).
+  3. **Explicit NFC Readiness Status (Never Show `"Waiting for ID tap..."` When NFC is Off/Unavailable):**
+     - Expose full hardware state from `NfcScannerService`: `NfcHardwareState { enabled, disabled, unsupported }` (mapped from `NfcManager.instance.checkAvailability()`), plus a `"Recheck"` action.
+     - In `NFC` mode:
+       - If `enabled`: Blue breathing dot + `"Ready — Tap ID Card"`.
+       - If `disabled`: Amber/Red dot + `"NFC is Off — Enable NFC or switch to QR"` + quick `"Switch to QR"` / `"Recheck"` action (do **not** show `"Waiting for ID tap..."`).
+       - If `unsupported`: Amber/Muted dot + `"NFC Unavailable on this device"` (and offer one-tap switch to `QR` mode).
+     - In `QR` mode: Blue breathing dot + `"Ready — Align Student QR"`.
+  4. **3D Glossy PVC ID Card (`PvcIdCard3D`):**
+     - **Replace Person Photo with Glowing Vector Silhouette:** Remove `student_id_portrait.jpg`; draw a clean vector head-and-shoulders silhouette (`CustomPainter`) whose fill and rim glow in the active status color (`blue` waiting, `green` present, `amber` late, `red` error).
+     - **Animated Breathing & Pulse Glow:** Drive both the outer card halo (and QR frame halo) and the silhouette glow with a continuous breathing `AnimationController` (soft sine pulse while waiting; spring flare on scan/error).
+     - **Glossy Physical PVC Texture:** Layer a tilt-reactive specular highlight sweep and fine polycarbonate micro-grain over the card.
+     - **Live Student Info on Card Face:** Dynamically cross-fade (`AnimatedSwitcher`) the name, program, QR code, and `ID No.` printed on the 3D card face to show the **latest tapped student's real `fullName`, `program`, and `srCode`**.
 
-### Task 5: Student Mode — Personal Schedule, Section + NFC Self-Registration & Cloud Auto-Sync
+### Task 5: Student Mode (Schedule + NFC Self-Reg with `Section` + Cloud Sync) & Professor On-Device "Register Student" Button
 - **Files:**
   - Modify: `lib/data/db/app_database.dart` & `lib/data/models/models.dart` (add `section` column to `students` and `pending_registrations`)
   - Create: `lib/services/sync/cloud_registration_sync_service.dart`
-  - Modify: `lib/ui/screens/student_digital_id_screen.dart` -> expand into Student Shell (`Schedule` + `My ID & NFC Registration` + `Settings`)
+  - Modify: `lib/ui/widgets/quick_register_sheet.dart`
+  - Modify: `lib/ui/screens/student_digital_id_screen.dart` -> Student Shell (`Schedule`, `My ID`, `Settings`)
+  - Modify: `lib/ui/screens/home_screen.dart` & `lib/ui/screens/course_folder_screen.dart`
 - **Changes:**
-  - Add `section TEXT NOT NULL DEFAULT ''` to `students` and `pending_registrations` (e.g., `CS-3101` or `Sec A`).
-  - **Student Schedule:** Give Student Mode the same Schedule screen (Today + Week view + Schediel import) for the student's own classes.
-  - **Student NFC Self-Registration:** In Student Mode (`My ID` tab), allow the student to tap their physical BatStateU ID card to their own phone via `AndroidNfcService` to capture its `nfcUid`, fill in `SR Code`, `Full Name`, `Program`, and **`Section`**, save locally, and queue to cloud (`CloudRegistrationSyncService`).
-  - **Professor Wi-Fi Auto-Pull:** When the Professor app is online (Wi-Fi/mobile data), `CloudRegistrationSyncService` automatically pulls new `pending_registrations` from the cloud into local SQLite `students` (tagged by `section`), so they are ready for offline attendance immediately.
+  - Add `section TEXT NOT NULL DEFAULT ''` to `students` and `pending_registrations` (e.g. `Sec A`, `CS-3101`).
+  - **Student Mode Schedule + Self-Registration:** Student Mode includes the `Schedule` view (Today + Week) for their own classes, plus the `My ID` tab where only students can view their rotating HMAC QR code and tap their physical NFC school ID on their phone to register (`SR Code`, `Full Name`, `Program`, `Section`) and upload to cloud (`CloudRegistrationSyncService`).
+  - **Professor Wi-Fi Auto-Pull:** When the Professor's device has Wi-Fi/internet, `CloudRegistrationSyncService` automatically pulls new cloud registrations into local SQLite `students` so they work offline.
+  - **Professor On-Device "Register Student" Button:** Add a **`Register Student`** button in Professor Mode (on `HomeScreen` header/actions and inside `CourseFolderScreen` -> `Students`) that opens a registration sheet listening to the professor's NFC reader so a student can tap their ID card directly on the professor's phone, enter `SR Code`, `Full Name`, `Program`, and `Section`, and be saved/enrolled immediately on the professor's device.
 
-### Task 6: Professor Per-Subject Student Roster by Section + Filtered In-App PDF Viewer
+### Task 6: Professor Per-Subject Student Selection by Section + Filtered In-App PDF Viewer
 - **Files:**
   - Modify: `lib/data/repositories/taptrack_repository.dart`
   - Modify: `lib/ui/screens/course_folder_screen.dart`
   - Modify: `lib/services/pdf/attendance_pdf_service.dart`
   - Create: `lib/ui/screens/pdf_viewer_screen.dart`
 - **Changes:**
-  - **Enroll by Section / Student Picker:** Inside `CourseFolderScreen` -> `Students`, let the professor filter/select registered students by their `section` (e.g. "Add all from Sec A" or multi-select students) to enroll them into the subject roster so `Absent` students are automatically tracked against the full roster.
-  - **PDF Status Filter (`Present` / `Late` / `Absent`):** When viewing a session or exporting its PDF, allow the professor to filter which statuses to include (`All`, `Present Only`, `Late Only`, `Absent Only`, or custom toggle chips).
-  - **In-App PDF Viewer:** Create `PdfViewerScreen` embedding `PdfPreview` (`package:printing/printing.dart`) with inline status filter chips at the top so the professor can visually inspect the exact generated A4 document inside the app before printing or sharing.
+  - **Enroll by Section / Student Picker:** Inside `CourseFolderScreen` -> `Students`, let the professor filter registered students by `section` and one-tap enroll a whole section or selected students into that subject so `Absent` students are accurately tracked against the full class list.
+  - **PDF Status Filter (`Present` / `Late` / `Absent`):** Allow the professor to filter which attendance statuses are included in the PDF (`All`, `Present Only`, `Late Only`, `Absent Only`, or multi-select status chips).
+  - **In-App PDF Viewer:** Create `PdfViewerScreen` using `PdfPreview` (`package:printing/printing.dart`) with the status filter bar at the top so the professor can inspect the generated A4 sheet inside the app before printing or sharing.
 
 ### Task 7: Schedule Week View (Ported from `manalogadiel/schediel`)
 - **Files:**
   - Modify: `lib/ui/screens/schedule_screen.dart`
   - Create: `lib/ui/widgets/schedule_week_grid.dart` (modeled on `manalogadiel/schediel`'s `lib/features/schedules/presentation/week_screen.dart`)
 - **Changes:**
-  - Add a smooth `Today` | `Week` segmented toggle in `ScheduleScreen`.
-  - Implement the multi-day `Week` timetable grid matching `manalogadiel/schediel` (`week_screen.dart`), showing color-coded subject blocks across days and hours; tapping a class block opens its details or starts attendance (Professor Mode).
+  - Add a smooth `Today` | `Week` segmented toggle in `ScheduleScreen` (available in both Professor and Student modes).
+  - Port the multi-day `Week` timetable grid from `manalogadiel/schediel`.
 
 ### Task 8: Android Home Screen Widget with One-Tap Professor NFC Scan (Ported from `manalogadiel/schediel`)
 - **Files:**
-  - Reference in `manalogadiel/schediel`:
-    - `android/app/src/main/kotlin/com/manalogadiel/schediel/widget/{ScheduleWidgetProvider,SnapshotReader,WidgetPlanner,WidgetRenderer}.kt`
-    - `android/app/src/main/res/layout/widget_schedule*.xml` & `res/xml/schedule_widget_info.xml`
-    - `lib/features/widgets/application/widget_snapshot_service.dart`
+  - Reference in `manalogadiel/schediel`: `android/app/src/main/kotlin/com/manalogadiel/schediel/widget/` & `lib/features/widgets/`
   - Create in `taptrack`:
     - `android/app/src/main/kotlin/dev/taptrack/taptrack/widget/TapTrackWidgetProvider.kt`
     - `android/app/src/main/res/layout/widget_taptrack_schedule.xml`
@@ -100,5 +115,5 @@ Read these `SKILL.md` files before touching any UI or animation code:
     - `lib/services/widget/home_widget_snapshot_service.dart`
   - Modify: `android/app/src/main/AndroidManifest.xml` & `lib/main.dart`
 - **Changes:**
-  - Port the Schediel home screen widget snapshot writer and Android `AppWidgetProvider` so users can pin the **TapTrack Schedule Widget** on their Android home screen showing their current or upcoming class.
-  - **Professor Mode One-Tap NFC Button:** On the right side of the current/upcoming subject row in the home screen widget (when active role is `professor`), display a prominent **NFC Scan icon button** bound to a deep-link `PendingIntent` (`taptrack://scan?courseId=<id>`). Tapping that icon on the Android home screen opens TapTrack directly into `ScannerScreen` for that subject and begins NFC attendance recording immediately.
+  - Port the Schediel Android home screen widget showing the current or upcoming class for both Student and Professor modes.
+  - **Professor Mode One-Tap NFC Button:** On the right side of the current/upcoming subject card in the Android home screen widget (Professor Mode only), render an **NFC Scan icon button** that deep-links (`taptrack://scan?courseId=<id>`) straight into `ScannerScreen` for that subject in one tap.

@@ -31,11 +31,14 @@ void main() {
           version: 1,
           onCreate: (db, _) async {
             await db.execute(
-              'CREATE TABLE students (id TEXT PRIMARY KEY, sr_code TEXT)',
+              'CREATE TABLE students (id TEXT PRIMARY KEY, sr_code TEXT, nfc_uid TEXT, deleted_at TEXT)',
             );
             await db.execute(
               'CREATE TABLE pending_registrations (id TEXT PRIMARY KEY, sr_code TEXT)',
             );
+            await db.execute('CREATE TABLE enrollments (student_id TEXT)');
+            await db.execute('CREATE TABLE attendance_logs (student_id TEXT)');
+            await db.insert('students', {'id': 'demo', 'sr_code': '00-00000'});
             await db.insert('students', {
               'id': 'student',
               'sr_code': '24-10000',
@@ -51,8 +54,11 @@ void main() {
 
       final migrated = await AppDatabase.openDefault(fileName: 'legacy.db');
       try {
-        expect(await migrated.raw.getVersion(), 2);
-        final student = (await migrated.raw.query('students')).single;
+        expect(await migrated.raw.getVersion(), 3);
+        final students = await migrated.raw.query('students');
+        final student = students.singleWhere((row) => row['id'] == 'student');
+        final demo = students.singleWhere((row) => row['id'] == 'demo');
+        expect(demo, containsPair('local_account', 1));
         expect(student, containsPair('sr_code', '24-10000'));
         expect(student, containsPair('section', ''));
         expect(student, containsPair('local_account', 0));
@@ -66,6 +72,44 @@ void main() {
       }
     },
   );
+
+  test('restores the hidden Stage 1 demo after the v2 upgrade', () async {
+    final originalPath = await databaseFactory.getDatabasesPath();
+    final directory = await Directory.systemTemp.createTemp(
+      'taptrack-v2-upgrade-',
+    );
+    await databaseFactory.setDatabasesPath(directory.path);
+    addTearDown(() async {
+      await databaseFactory.setDatabasesPath(originalPath);
+      await databaseFactory.deleteDatabase('${directory.path}/upgrade.db');
+      await directory.delete();
+    });
+    final before = await AppDatabase.openDefault(fileName: 'upgrade.db');
+    final oldRepository = TapTrackRepository(before);
+    final demo = await oldRepository.saveLocalStudentProfile(
+      srCode: '00-00000',
+      fullName: 'Demo Student',
+      program: 'CS',
+    );
+    await oldRepository.saveLocalStudentProfile(
+      srCode: '24-10000',
+      fullName: 'Roster Student',
+      program: 'CS',
+      nfcUid: '04:AA:BB:CC',
+    );
+    await before.raw.setVersion(2);
+    await before.close();
+
+    final after = await AppDatabase.openDefault(fileName: 'upgrade.db');
+    try {
+      final students = await TapTrackRepository(after)
+          .listStudents(localAccountsOnly: true);
+      expect(students.single.id, demo.id);
+      expect(await after.raw.getVersion(), 3);
+    } finally {
+      await after.close();
+    }
+  });
 
   group('AppDatabase & TapTrackRepository', () {
     late AppDatabase db;

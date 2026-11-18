@@ -6,12 +6,13 @@ class AppDatabase {
   AppDatabase._(this.raw);
 
   final Database raw;
+  static const _schemaVersion = 3;
 
   static Future<AppDatabase> openInMemory() async {
     final db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: _schemaVersion,
         singleInstance: false,
         onConfigure: _onConfigure,
         onCreate: _onCreate,
@@ -28,7 +29,7 @@ class AppDatabase {
     final fullPath = p.join(dir, fileName);
     final db = await openDatabase(
       fullPath,
-      version: 2,
+      version: _schemaVersion,
       onConfigure: _onConfigure,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
@@ -52,6 +53,20 @@ class AppDatabase {
         "ALTER TABLE pending_registrations ADD COLUMN section TEXT NOT NULL DEFAULT ''",
       );
       await _createStudentSchedules(db);
+    }
+    if (from < 3) {
+      // Stage 1 used this reserved SR code for its built-in local Student Mode
+      // profile. Preserve normal roster and attendance records as roster data.
+      await db.rawUpdate('''
+        UPDATE students
+        SET local_account = 1
+        WHERE sr_code = '00-00000'
+          AND deleted_at IS NULL
+          AND local_account = 0
+          AND nfc_uid IS NULL
+          AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = students.id)
+          AND NOT EXISTS (SELECT 1 FROM attendance_logs a WHERE a.student_id = students.id)
+      ''');
     }
   }
 

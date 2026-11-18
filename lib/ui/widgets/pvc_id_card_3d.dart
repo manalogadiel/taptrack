@@ -3,7 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-enum ScannerGlowState { waiting, scanned, error }
+import 'package:taptrack/ui/widgets/scanner_halo.dart';
+
+export 'package:taptrack/ui/widgets/scanner_halo.dart' show ScannerGlowState;
 
 /// Three-dimensional BatStateU PVC student ID card with ambient scan glow.
 class PvcIdCard3D extends StatefulWidget {
@@ -15,45 +17,14 @@ class PvcIdCard3D extends StatefulWidget {
   State<PvcIdCard3D> createState() => _PvcIdCard3DState();
 }
 
-class _PvcIdCard3DState extends State<PvcIdCard3D>
-    with SingleTickerProviderStateMixin {
-  late final _wave = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2800),
-  );
-  Offset _tilt = const Offset(-0.05, 0.05);
+class _PvcIdCard3DState extends State<PvcIdCard3D> {
+  static const _restingTilt = Offset(-0.05, 0.05);
+  Offset _tilt = _restingTilt;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _wave.stop();
-    } else if (!_wave.isAnimating) {
-      _wave.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _wave.dispose();
-    super.dispose();
-  }
-
-  Color get _glowColor {
-    switch (widget.glowState) {
-      case ScannerGlowState.waiting:
-        return const Color(0xFF3B82F6);
-      case ScannerGlowState.scanned:
-        return const Color(0xFF22C55E);
-      case ScannerGlowState.error:
-        return const Color(0xFFEF4444);
-    }
-  }
+  void _resetTilt() => setState(() => _tilt = _restingTilt);
 
   @override
   Widget build(BuildContext context) {
-    final glow = _glowColor;
-
     final card = GestureDetector(
       onPanUpdate: (details) {
         setState(() {
@@ -68,28 +39,20 @@ class _PvcIdCard3DState extends State<PvcIdCard3D>
           _tilt = Offset(nextX, nextY);
         });
       },
-      onPanEnd: (_) => setState(() => _tilt = const Offset(-0.05, 0.05)),
+      onPanEnd: (_) => _resetTilt(),
+      onPanCancel: _resetTilt,
       child: Transform(
         alignment: Alignment.center,
         transform: Matrix4.identity()
           ..setEntry(3, 2, 0.0014)
           ..rotateX(_tilt.dx)
           ..rotateY(_tilt.dy),
-        child: AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
+        child: Container(
           width: 224,
           height: 352,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             boxShadow: [
-              BoxShadow(
-                color: glow.withValues(alpha: 0.42),
-                blurRadius: 46,
-                spreadRadius: 6,
-              ),
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.55),
                 blurRadius: 24,
@@ -330,7 +293,7 @@ class _PvcIdCard3DState extends State<PvcIdCard3D>
                 ),
                 // PVC specular diagonal sheen + subtle grain overlay
                 IgnorePointer(
-                  child: CustomPaint(painter: _PvcFinishOverlayPainter()),
+                  child: CustomPaint(painter: _PvcFinishOverlayPainter(_tilt)),
                 ),
               ],
             ),
@@ -338,66 +301,8 @@ class _PvcIdCard3DState extends State<PvcIdCard3D>
         ),
       ),
     );
-    if (MediaQuery.disableAnimationsOf(context)) return card;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned(
-          left: -48,
-          top: -48,
-          right: -48,
-          bottom: -48,
-          child: IgnorePointer(
-            child: RepaintBoundary(
-              child: CustomPaint(painter: _ExpandingGlow(glow, _wave)),
-            ),
-          ),
-        ),
-        card,
-      ],
-    );
+    return ScannerHalo(state: widget.glowState, cornerRadius: 14, child: card);
   }
-}
-
-/// Two soft wave fronts leave the center in succession. The card's own
-/// shadow supplies the steady halo between waves and in reduced motion.
-class _ExpandingGlow extends CustomPainter {
-  _ExpandingGlow(this.color, this.wave) : super(repaint: wave);
-
-  final Color color;
-  final Animation<double> wave;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const margin = 48.0;
-    final card = Rect.fromLTWH(
-      margin,
-      margin,
-      size.width - 2 * margin,
-      size.height - 2 * margin,
-    );
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 11
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14);
-
-    for (final delay in [0.0, .46]) {
-      final phase = (wave.value + delay) % 1;
-      final extent = -25 + phase * 57;
-      final strength = math.sin(math.pi * phase);
-      paint.color = color.withValues(alpha: .53 * strength * strength);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          card.inflate(extent),
-          Radius.circular(math.max(5, 14 + extent)),
-        ),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ExpandingGlow oldDelegate) => oldDelegate.color != color;
 }
 
 class _EmvChipPainter extends CustomPainter {
@@ -442,24 +347,48 @@ class _EmvChipPainter extends CustomPainter {
 }
 
 class _PvcFinishOverlayPainter extends CustomPainter {
+  const _PvcFinishOverlayPainter(this.tilt);
+  final Offset tilt;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final sheen = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment(-0.9, -1.0),
-        end: Alignment(0.85, 0.9),
-        colors: [
-          Color(0x28FFFFFF),
-          Color(0x0DFFFFFF),
-          Color(0x00FFFFFF),
-          Color(0x1EFFFFFF),
-          Color(0x00FFFFFF),
-        ],
-        stops: [0.0, 0.24, 0.45, 0.64, 1.0],
-      ).createShader(Offset.zero & size);
-    canvas.drawRect(Offset.zero & size, sheen);
+    final bounds = Offset.zero & size;
+    final highlight = Offset(
+      size.width * (.53 - tilt.dy * 3.4),
+      size.height * (.47 + tilt.dx * 2.8),
+    );
+    final direction = Offset(size.width * .30, size.height * .22);
+    final gloss = Paint()
+      ..shader =
+          const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0x00FFFFFF),
+              Color(0x13FFFFFF),
+              Color(0x46FFFFFF),
+              Color(0x25FFFFFF),
+              Color(0x00FFFFFF),
+            ],
+            stops: [0, .36, .49, .57, 1],
+          ).createShader(
+            Rect.fromPoints(highlight - direction, highlight + direction),
+          );
+    canvas.drawRect(bounds, gloss);
 
-    // Subtle matte PVC micro-grain speckles
+    final rim = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0x95FFFFFF), Color(0x28FFFFFF), Color(0x08FFFFFF)],
+      ).createShader(bounds);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(bounds.deflate(.8), const Radius.circular(13)),
+      rim,
+    );
+
     final rng = math.Random(1903);
     final grain = Paint()..color = const Color(0x08FFFFFF);
     for (var i = 0; i < 240; i++) {
@@ -470,5 +399,6 @@ class _PvcFinishOverlayPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_PvcFinishOverlayPainter oldDelegate) =>
+      oldDelegate.tilt != tilt;
 }

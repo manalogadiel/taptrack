@@ -7,8 +7,9 @@ import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
 import 'package:taptrack/services/qr/qr_token_codec.dart';
-import 'package:taptrack/ui/widgets/pvc_id_card_3d.dart';
+import 'package:taptrack/ui/widgets/pvc_id_card_3d.dart' show PvcIdCard3D;
 import 'package:taptrack/ui/widgets/quick_register_sheet.dart';
+import 'package:taptrack/ui/widgets/scanner_halo.dart';
 import 'package:taptrack/ui/widgets/sliding_selector.dart';
 
 /// Live NFC + QR + Manual attendance scanning view.
@@ -397,38 +398,29 @@ class _ScannerScreenState extends State<ScannerScreen>
     key: const ValueKey('qr-stage'),
     width: 246,
     height: 352,
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(22),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final frame = Rect.fromCenter(
-            center: constraints.biggest.center(Offset.zero),
-            width: constraints.maxWidth * .77,
-            height: constraints.maxWidth * .77,
-          );
-          return MobileScanner(
-            controller: _camera,
-            useAppLifecycleState: false,
-            onDetect: _detectQr,
-            scanWindow: frame,
-            placeholderBuilder: (_) => _cameraFailed
-                ? _cameraRetry()
-                : const Center(child: CircularProgressIndicator()),
-            errorBuilder: (_, _) => _cameraRetry(),
-            overlayBuilder: (_, _) => IgnorePointer(
-              child: Center(
-                child: Container(
-                  width: frame.width,
-                  height: frame.height,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Colors.white70, width: 2),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
+    child: Center(
+      child: ScannerHalo(
+        state: _glowState,
+        cornerRadius: 22,
+        child: SizedBox.square(
+          key: const ValueKey('qr-viewfinder'),
+          dimension: 246,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: LayoutBuilder(
+              builder: (context, constraints) => MobileScanner(
+                controller: _camera,
+                useAppLifecycleState: false,
+                onDetect: _detectQr,
+                scanWindow: Offset.zero & constraints.biggest,
+                placeholderBuilder: (_) => _cameraFailed
+                    ? _cameraRetry()
+                    : const Center(child: CircularProgressIndicator()),
+                errorBuilder: (_, _) => _cameraRetry(),
               ),
             ),
-          );
-        },
+          ),
+        ),
       ),
     ),
   );

@@ -90,6 +90,11 @@ void main() {
       await tester.tap(find.text('QR'));
       await tester.pump();
       expect(find.byKey(const ValueKey('qr-stage')), findsOneWidget);
+      final viewfinder = tester.getSize(
+        find.byKey(const ValueKey('qr-viewfinder')),
+      );
+      expect(viewfinder.width, viewfinder.height);
+
       expect(find.byType(PvcIdCard3D), findsNothing);
       await tester.tap(find.text('NFC'));
       await tester.pump(const Duration(milliseconds: 600));

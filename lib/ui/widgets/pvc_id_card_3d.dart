@@ -2,17 +2,32 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:taptrack/data/models/models.dart';
 
-enum ScannerGlowState { waiting, scanned, error }
+enum ScannerGlowState {
+  waiting(Color(0xFF3B82F6)),
+  scanned(Color(0xFF22C55E)),
+  late(Color(0xFFF59E0B)),
+  error(Color(0xFFEF4444));
+
+  const ScannerGlowState(this.color);
+  final Color color;
+}
 
 /// Three-dimensional BatStateU PVC student ID card with ambient scan glow.
 class PvcIdCard3D extends StatefulWidget {
   const PvcIdCard3D({
     super.key,
     required this.glowState,
+    this.student,
+    this.motion,
+    this.intensity,
   });
 
   final ScannerGlowState glowState;
+  final Student? student;
+  final Listenable? motion;
+  final double Function()? intensity;
 
   @override
   State<PvcIdCard3D> createState() => _PvcIdCard3DState();
@@ -21,30 +36,42 @@ class PvcIdCard3D extends StatefulWidget {
 class _PvcIdCard3DState extends State<PvcIdCard3D> {
   Offset _tilt = const Offset(-0.05, 0.05);
 
-  Color get _glowColor {
-    switch (widget.glowState) {
-      case ScannerGlowState.waiting:
-        return const Color(0xFF3B82F6);
-      case ScannerGlowState.scanned:
-        return const Color(0xFF22C55E);
-      case ScannerGlowState.error:
-        return const Color(0xFFEF4444);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final glow = _glowColor;
+    final glow = widget.glowState.color;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final duration = reduced
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
+    final student = widget.student;
+    final srCode = student?.srCode ?? '—';
+    final portrait = SizedBox(
+      width: 98,
+      height: 106,
+      child: CustomPaint(
+        painter: _PortraitPainter(glow, widget.motion, widget.intensity),
+      ),
+    );
 
     return GestureDetector(
-      onPanUpdate: (details) {
-        setState(() {
-          final nextX = (_tilt.dx + details.delta.dy * 0.0025).clamp(-0.14, 0.14);
-          final nextY = (_tilt.dy - details.delta.dx * 0.0025).clamp(-0.16, 0.16);
-          _tilt = Offset(nextX, nextY);
-        });
-      },
-      onPanEnd: (_) => setState(() => _tilt = const Offset(-0.05, 0.05)),
+      onPanUpdate: reduced
+          ? null
+          : (details) {
+              setState(() {
+                final nextX = (_tilt.dx + details.delta.dy * 0.0025).clamp(
+                  -0.14,
+                  0.14,
+                );
+                final nextY = (_tilt.dy - details.delta.dx * 0.0025).clamp(
+                  -0.16,
+                  0.16,
+                );
+                _tilt = Offset(nextX, nextY);
+              });
+            },
+      onPanEnd: reduced
+          ? null
+          : (_) => setState(() => _tilt = const Offset(-0.05, 0.05)),
       child: Transform(
         alignment: Alignment.center,
         transform: Matrix4.identity()
@@ -52,7 +79,7 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
           ..rotateX(_tilt.dx)
           ..rotateY(_tilt.dy),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 280),
+          duration: duration,
           curve: Curves.easeOutCubic,
           width: 224,
           height: 352,
@@ -60,7 +87,7 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
             borderRadius: BorderRadius.circular(14),
             boxShadow: [
               BoxShadow(
-                color: glow.withValues(alpha: 0.42),
+                color: glow.withValues(alpha: 0.12),
                 blurRadius: 46,
                 spreadRadius: 6,
               ),
@@ -108,7 +135,6 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
                                   textAlign: TextAlign.center,
                                   maxLines: 2,
                                   style: TextStyle(
-                                    fontFamily: 'Georgia',
                                     color: Colors.white,
                                     fontSize: 9.2,
                                     fontWeight: FontWeight.w700,
@@ -161,18 +187,7 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
                               ),
                             ),
                           ),
-                          Center(
-                            child: Container(
-                              width: 98,
-                              height: 110,
-                              padding: const EdgeInsets.all(2),
-                              color: Colors.white,
-                              child: Image.asset(
-                                'assets/images/student_id_portrait.jpg',
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
+                          Center(child: portrait),
                         ],
                       ),
                     ),
@@ -188,26 +203,36 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
                       ),
                       child: Column(
                         children: [
-                          const Text(
-                            'JUAN A.\nDELA CRUZ',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: 'Georgia',
-                              color: Colors.white,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                              height: 1.15,
-                              letterSpacing: 0.3,
+                          AnimatedSwitcher(
+                            duration: duration,
+                            child: Text(
+                              student?.fullName.toUpperCase() ?? 'STUDENT ID',
+                              key: ValueKey(student?.fullName),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.15,
+                                letterSpacing: 0.3,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 3),
-                          Text(
-                            'BS Computer Science',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: 'Georgia',
-                              color: Colors.white.withValues(alpha: 0.95),
-                              fontSize: 9.5,
+                          AnimatedSwitcher(
+                            duration: duration,
+                            child: Text(
+                              student?.program ?? 'Batangas State University',
+                              key: ValueKey(student?.program),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.95),
+                                fontSize: 9.5,
+                              ),
                             ),
                           ),
                         ],
@@ -221,12 +246,25 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
                         children: [
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: QrImageView(
-                              data: 'BATSTATE-U-00-00000',
-                              version: QrVersions.auto,
-                              size: 46,
-                              padding: EdgeInsets.zero,
-                              backgroundColor: Colors.white,
+                            child: AnimatedSwitcher(
+                              duration: duration,
+                              // Printed card reference; the attendance codec rejects this format.
+                              child: student == null
+                                  ? const SizedBox.square(
+                                      dimension: 46,
+                                      child: Icon(
+                                        Icons.qr_code_2_rounded,
+                                        color: Color(0xFF777D87),
+                                      ),
+                                    )
+                                  : QrImageView(
+                                      key: ValueKey(srCode),
+                                      data: 'BATSTATE-U-$srCode',
+                                      version: QrVersions.auto,
+                                      size: 46,
+                                      padding: EdgeInsets.zero,
+                                      backgroundColor: Colors.white,
+                                    ),
                             ),
                           ),
                           Expanded(
@@ -249,13 +287,14 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
                                     painter: _EmvChipPainter(),
                                   ),
                                   const SizedBox(width: 9),
-                                  const Expanded(
+                                  Expanded(
                                     child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(
+                                        const Text(
                                           'ID No.',
                                           style: TextStyle(
                                             color: Colors.white,
@@ -263,15 +302,21 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
-                                        Text(
-                                          '00-00000',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w700,
-                                            fontFeatures: [
-                                              FontFeature.tabularFigures(),
-                                            ],
+                                        AnimatedSwitcher(
+                                          duration: duration,
+                                          child: Text(
+                                            srCode,
+                                            key: ValueKey(srCode),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w700,
+                                              fontFeatures: [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -303,7 +348,7 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
                 ),
                 // PVC specular diagonal sheen + subtle grain overlay
                 IgnorePointer(
-                  child: CustomPaint(painter: _PvcFinishOverlayPainter()),
+                  child: CustomPaint(painter: _PvcFinishOverlayPainter(_tilt)),
                 ),
               ],
             ),
@@ -355,21 +400,73 @@ class _EmvChipPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
+class _PortraitPainter extends CustomPainter {
+  _PortraitPainter(this.color, Listenable? motion, this.intensity)
+    : super(repaint: motion);
+  final Color color;
+  final double Function()? intensity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height * .34);
+    final silhouette = Path()
+      ..addOval(Rect.fromCircle(center: center, radius: size.width * .155))
+      ..moveTo(size.width * .16, size.height * .82)
+      ..cubicTo(
+        size.width * .17,
+        size.height * .52,
+        size.width * .83,
+        size.height * .52,
+        size.width * .84,
+        size.height * .82,
+      )
+      ..close();
+    final light = intensity?.call() ?? .75;
+    canvas.drawPath(
+      silhouette,
+      Paint()
+        ..color = color.withValues(alpha: .8 * light)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+    );
+    canvas.drawPath(
+      silhouette,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color, Color.lerp(color, const Color(0xFF131824), .45)!],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      silhouette,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.3
+        ..color = Color.lerp(color, Colors.white, .52)!,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PortraitPainter old) => old.color != color;
+}
+
 class _PvcFinishOverlayPainter extends CustomPainter {
+  const _PvcFinishOverlayPainter(this.tilt);
+  final Offset tilt;
   @override
   void paint(Canvas canvas, Size size) {
     final sheen = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment(-0.9, -1.0),
-        end: Alignment(0.85, 0.9),
-        colors: [
+      ..shader = LinearGradient(
+        begin: Alignment(-0.9 + tilt.dy * 4, -1.0 + tilt.dx * 4),
+        end: Alignment(0.85 + tilt.dy * 4, 0.9 + tilt.dx * 4),
+        colors: const [
           Color(0x28FFFFFF),
           Color(0x0DFFFFFF),
           Color(0x00FFFFFF),
           Color(0x1EFFFFFF),
           Color(0x00FFFFFF),
         ],
-        stops: [0.0, 0.24, 0.45, 0.64, 1.0],
+        stops: const [0.0, 0.24, 0.45, 0.64, 1.0],
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, sheen);
 
@@ -384,5 +481,5 @@ class _PvcFinishOverlayPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_PvcFinishOverlayPainter old) => old.tilt != tilt;
 }

@@ -4,6 +4,7 @@ import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/schedule/schediel_import_parser.dart';
 import 'package:taptrack/ui/widgets/schedule_week_grid.dart';
+import 'package:taptrack/ui/widgets/sliding_selector.dart';
 
 /// Weekly timetable view ("Mini-Schediel") with offline Schediel import.
 class ScheduleScreen extends StatefulWidget {
@@ -167,23 +168,22 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            children: [
-              ChoiceChip(
-                label: const Text('Today'),
-                selected: !_showWeek,
-                onSelected: (_) => setState(() {
-                  _showWeek = false;
-                  _selectedDay = (widget.clock ?? DateTime.now)().weekday;
+          Center(
+            child: SizedBox(
+              width: 228,
+              child: SlidingSelector(
+                labels: const ['Today', 'Week'],
+                index: _showWeek ? 1 : 0,
+                indicatorColor: FolderColorStyle.periwinkle,
+                selectedForeground: TapTrackColors.dark.canvas,
+                onSelect: (index) => setState(() {
+                  _showWeek = index == 1;
+                  if (!_showWeek) {
+                    _selectedDay = (widget.clock ?? DateTime.now)().weekday;
+                  }
                 }),
               ),
-              ChoiceChip(
-                label: const Text('Week'),
-                selected: _showWeek,
-                onSelected: (_) => setState(() => _showWeek = true),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: 10),
           if (!_showWeek)
@@ -217,7 +217,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             fontWeight: selected
                                 ? FontWeight.w700
                                 : FontWeight.w500,
-                            color: selected ? Colors.white : tt.textSecondary,
+                            color: selected
+                                ? Theme.of(context).colorScheme.onPrimary
+                                : tt.textSecondary,
                           ),
                         ),
                       ),

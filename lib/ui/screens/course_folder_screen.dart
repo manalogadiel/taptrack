@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/pdf/attendance_pdf_service.dart';
+import 'package:taptrack/ui/screens/pdf_viewer_screen.dart';
 
 /// Course detail folder showing past Attendance Sessions and enrolled Students.
 class CourseFolderScreen extends StatefulWidget {
@@ -62,18 +62,17 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
     }
   }
 
-  Future<void> _previewSessionPdf(SessionRecord session) async {
-    final logs = await widget.repository.listSessionLogs(session.id);
-    final logo = await _loadLogo();
-    final bytes = await AttendancePdfService.buildAttendancePdfBytes(
-      course: widget.course,
-      professor: widget.professor,
-      session: session,
-      logs: logs,
-      logoBytes: logo,
-    );
-    await Printing.layoutPdf(onLayout: (_) async => bytes);
-  }
+  Future<void> _previewSessionPdf(SessionRecord session) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PdfViewerScreen(
+            repository: widget.repository,
+            professor: widget.professor,
+            course: widget.course,
+            session: session,
+          ),
+        ),
+      );
 
   Future<void> _shareSessionPdf(SessionRecord session) async {
     final logs = await widget.repository.listSessionLogs(session.id);

@@ -1,9 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:taptrack/core/theme/app_theme.dart';
 
 enum ScannerGlowState {
-  waiting(Color(0xFF3B82F6)),
+  waiting(FolderColorStyle.ember),
   scanned(Color(0xFF22C55E)),
   error(Color(0xFFEF4444));
 

@@ -142,10 +142,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 2),
                       Text(
                         widget.professor.name,
-                        style: TextStyle(
-                          color: tt.textSecondary,
-                          fontSize: 13,
-                        ),
+                        style: TextStyle(color: tt.textSecondary, fontSize: 13),
                       ),
                     ],
                   ),
@@ -249,7 +246,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   final summary = visibleFolders[index];
                   return _CourseFolderCard(
                     summary: summary,
-                    featured: index == 0,
                     isDark: isDark,
                     onTap: () => _openCourseFolder(summary.course),
                   );
@@ -300,13 +296,11 @@ class _HomeScreenState extends State<HomeScreen> {
 class _CourseFolderCard extends StatelessWidget {
   const _CourseFolderCard({
     required this.summary,
-    required this.featured,
     required this.isDark,
     required this.onTap,
   });
 
   final CourseFolderSummary summary;
-  final bool featured;
   final bool isDark;
   final VoidCallback onTap;
 
@@ -314,20 +308,16 @@ class _CourseFolderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final course = summary.course;
-    final isVivid = featured || course.colorToken == FolderColorToken.cobalt;
-    final titleColor = isVivid ? Colors.white : tt.textPrimary;
-    final subtitleColor = isVivid
-        ? Colors.white.withValues(alpha: 0.85)
-        : tt.textSecondary;
+    final isVivid = course.colorToken.cardFill != null;
+    const ink = Color(0xFF181818);
+    final titleColor = isVivid ? ink : tt.textPrimary;
+    final subtitleColor = isVivid ? ink : tt.textSecondary;
 
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(15),
-        decoration: course.colorToken.folderDecoration(
-          isDark: isDark,
-          featured: featured,
-        ),
+        decoration: course.colorToken.folderDecoration(isDark: isDark),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -347,7 +337,7 @@ class _CourseFolderCard extends StatelessWidget {
                   child: Icon(
                     Icons.folder_rounded,
                     size: 18,
-                    color: isVivid ? Colors.white : course.colorToken.tintColor,
+                    color: isVivid ? ink : course.colorToken.tintColor,
                   ),
                 ),
                 Container(
@@ -364,7 +354,7 @@ class _CourseFolderCard extends StatelessWidget {
                   child: Icon(
                     Icons.north_east_rounded,
                     size: 16,
-                    color: isVivid ? const Color(0xFF1D4ED8) : tt.textPrimary,
+                    color: isVivid ? ink : tt.textPrimary,
                   ),
                 ),
               ],
@@ -562,10 +552,7 @@ class _MetricColumn extends StatelessWidget {
           Container(
             width: 6,
             height: 6,
-            decoration: BoxDecoration(
-              color: dotColor,
-              shape: BoxShape.circle,
-            ),
+            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
           Text(
@@ -591,7 +578,6 @@ class _MetricColumn extends StatelessWidget {
     );
   }
 }
-
 
 class _CreateCourseSheet extends StatefulWidget {
   const _CreateCourseSheet({

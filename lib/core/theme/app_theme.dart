@@ -42,22 +42,22 @@ class TapTrackColors extends ThemeExtension<TapTrackColors> {
   final Color primaryActionFg;
 
   static const dark = TapTrackColors(
-    canvas: Color(0xFF090A0D),
-    surface: Color(0xFF111218),
-    surfaceElevated: Color(0xFF171922),
-    surfaceHighest: Color(0xFF1C1F2B),
-    dockSurface: Color(0xE0141720),
-    accent: Color(0xFF3B82F6),
-    accentLight: Color(0xFF60A5FA),
-    accentDeep: Color(0xFF1D4ED8),
-    textPrimary: Color(0xFFF8FAFC),
-    textSecondary: Color(0xFF94A3B8),
-    textMuted: Color(0xFF64748B),
+    canvas: Color(0xFF181818),
+    surface: Color(0xFF242424),
+    surfaceElevated: Color(0xFF2D2D2D),
+    surfaceHighest: Color(0xFF404040),
+    dockSurface: Color(0xF0242424),
+    accent: Color(0xFFFF490F),
+    accentLight: Color(0xFFFF9A7B),
+    accentDeep: Color(0xFFB7350B),
+    textPrimary: Color(0xFFF8F8F4),
+    textSecondary: Color(0xFFC4C4BE),
+    textMuted: Color(0xFFA0A09A),
     present: Color(0xFF22C55E),
     late: Color(0xFFF59E0B),
     absent: Color(0xFFEF4444),
-    primaryActionBg: Color(0xFFFFFFFF),
-    primaryActionFg: Color(0xFF090A0D),
+    primaryActionBg: Color(0xFFFDFEED),
+    primaryActionFg: Color(0xFF181818),
   );
 
   static const light = TapTrackColors(
@@ -66,9 +66,9 @@ class TapTrackColors extends ThemeExtension<TapTrackColors> {
     surfaceElevated: Color(0xFFF1F5F9),
     surfaceHighest: Color(0xFFE2E8F0),
     dockSurface: Color(0xEBFFFFFF),
-    accent: Color(0xFF2563EB),
-    accentLight: Color(0xFF3B82F6),
-    accentDeep: Color(0xFF1D4ED8),
+    accent: Color(0xFFB7350B),
+    accentLight: Color(0xFFAD390F),
+    accentDeep: Color(0xFF862500),
     textPrimary: Color(0xFF0F172A),
     textSecondary: Color(0xFF475569),
     textMuted: Color(0xFF64748B),
@@ -119,7 +119,10 @@ class TapTrackColors extends ThemeExtension<TapTrackColors> {
   }
 
   @override
-  TapTrackColors lerp(covariant ThemeExtension<TapTrackColors>? other, double t) {
+  TapTrackColors lerp(
+    covariant ThemeExtension<TapTrackColors>? other,
+    double t,
+  ) {
     if (other is! TapTrackColors) return this;
     return TapTrackColors(
       canvas: Color.lerp(canvas, other.canvas, t)!,
@@ -148,73 +151,31 @@ extension TapTrackThemeLookup on BuildContext {
 }
 
 extension FolderColorStyle on FolderColorToken {
-  Color get tintColor {
-    switch (this) {
-      case FolderColorToken.cobalt:
-        return const Color(0xFF3B82F6);
-      case FolderColorToken.coral:
-        return const Color(0xFFFB7185);
-      case FolderColorToken.indigo:
-        return const Color(0xFFA5B4FC);
-      case FolderColorToken.mint:
-        return const Color(0xFF6EE7B7);
-    }
-  }
+  static const ember = Color(0xFFFF490F);
+  static const periwinkle = Color(0xFF99B2F4);
 
-  BoxDecoration folderDecoration({
-    required bool isDark,
-    bool featured = false,
-  }) {
-    if (this == FolderColorToken.cobalt || featured) {
-      return const BoxDecoration(
-        borderRadius: BorderRadius.all(Radius.circular(24)),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF60A5FA),
-            Color(0xFF3B82F6),
-            Color(0xFF1D4ED8),
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x333B82F6),
-            blurRadius: 28,
-            offset: Offset(0, 12),
-          ),
-        ],
-      );
-    }
+  Color get tintColor => switch (this) {
+    FolderColorToken.cobalt => ember,
+    FolderColorToken.coral => const Color(0xFFFF9B7B),
+    FolderColorToken.indigo => periwinkle,
+    FolderColorToken.mint => const Color(0xFF83CDB3),
+  };
 
-    if (!isDark) {
-      return BoxDecoration(
-        borderRadius: const BorderRadius.all(Radius.circular(24)),
-        color: Color.alphaBlend(
-          tintColor.withValues(alpha: 0.12),
-          Colors.white,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0D0F172A),
-            blurRadius: 18,
-            offset: Offset(0, 8),
-          ),
-        ],
-      );
-    }
+  Color? get cardFill => switch (this) {
+    FolderColorToken.cobalt => ember,
+    FolderColorToken.coral || FolderColorToken.indigo => periwinkle,
+    FolderColorToken.mint => null,
+  };
 
+  BoxDecoration folderDecoration({required bool isDark}) {
+    final fill = cardFill;
     return BoxDecoration(
       borderRadius: const BorderRadius.all(Radius.circular(24)),
-      gradient: RadialGradient(
-        center: const Alignment(-0.7, -0.75),
-        radius: 1.35,
-        colors: [
-          tintColor.withValues(alpha: 0.22),
-          const Color(0xFF12151E),
-          const Color(0xFF0E1017),
-        ],
-      ),
+      color:
+          fill ??
+          (isDark
+              ? TapTrackColors.dark.surfaceElevated
+              : TapTrackColors.light.surfaceElevated),
     );
   }
 }
@@ -232,6 +193,9 @@ class AppTheme {
       scaffoldBackgroundColor: tokens.canvas,
       colorScheme: ColorScheme.dark(
         primary: tokens.accent,
+        onPrimary: tokens.canvas,
+        secondary: FolderColorStyle.periwinkle,
+        onSecondary: TapTrackColors.dark.canvas,
         surface: tokens.surface,
         onSurface: tokens.textPrimary,
         error: tokens.absent,
@@ -257,7 +221,7 @@ class AppTheme {
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide.none,
         ),
-        hintStyle: const TextStyle(color: Color(0xFF64748B)),
+        hintStyle: TextStyle(color: tokens.textMuted),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: tokens.surface,
@@ -285,6 +249,9 @@ class AppTheme {
       scaffoldBackgroundColor: tokens.canvas,
       colorScheme: ColorScheme.light(
         primary: tokens.accent,
+        onPrimary: Colors.white,
+        secondary: FolderColorStyle.periwinkle,
+        onSecondary: TapTrackColors.dark.canvas,
         surface: tokens.surface,
         onSurface: tokens.textPrimary,
         error: tokens.absent,
@@ -310,7 +277,7 @@ class AppTheme {
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide.none,
         ),
-        hintStyle: const TextStyle(color: Color(0xFF64748B)),
+        hintStyle: TextStyle(color: tokens.textMuted),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: tokens.surface,
@@ -332,15 +299,17 @@ class AppTheme {
   static TextTheme _buildTextTheme(TapTrackColors tokens) {
     return TextTheme(
       headlineSmall: TextStyle(
-        fontSize: 24,
+        fontSize: 26,
+        height: 1.14,
         fontWeight: FontWeight.w700,
-        letterSpacing: -0.6,
+        letterSpacing: -0.76,
         color: tokens.textPrimary,
       ),
       titleMedium: TextStyle(
         fontSize: 17,
+        height: 1.22,
         fontWeight: FontWeight.w600,
-        letterSpacing: -0.3,
+        letterSpacing: -0.28,
         color: tokens.textPrimary,
       ),
       bodyMedium: TextStyle(

@@ -8,11 +8,15 @@ class SlidingSelector extends StatefulWidget {
     required this.labels,
     required this.index,
     required this.onSelect,
+    this.indicatorColor,
+    this.selectedForeground,
   });
 
   final List<String> labels;
   final int index;
   final ValueChanged<int> onSelect;
+  final Color? indicatorColor;
+  final Color? selectedForeground;
 
   @override
   State<SlidingSelector> createState() => _SlidingSelectorState();
@@ -64,6 +68,7 @@ class _SlidingSelectorState extends State<SlidingSelector>
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth / widget.labels.length;
+              final rtl = Directionality.of(context) == TextDirection.rtl;
               return Stack(
                 children: [
                   AnimatedBuilder(
@@ -72,23 +77,18 @@ class _SlidingSelectorState extends State<SlidingSelector>
                       width: width,
                       height: 48,
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color.lerp(
-                              colors.surfaceHighest,
-                              colors.textPrimary,
-                              .06,
-                            )!,
-                            colors.surfaceHighest,
-                          ],
-                        ),
+                        color: widget.indicatorColor ?? colors.surfaceHighest,
                         borderRadius: BorderRadius.circular(24),
                       ),
                     ),
                     builder: (context, child) => Transform.translate(
-                      offset: Offset(width * _indicator.value, 0),
+                      offset: Offset(
+                        width *
+                            (rtl
+                                ? widget.labels.length - 1 - _indicator.value
+                                : _indicator.value),
+                        0,
+                      ),
                       child: child,
                     ),
                   ),
@@ -105,7 +105,13 @@ class _SlidingSelectorState extends State<SlidingSelector>
                               child: Center(
                                 child: Text(
                                   widget.labels[i],
-                                  style: Theme.of(context).textTheme.labelLarge,
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(
+                                        color: widget.index == i
+                                            ? widget.selectedForeground ??
+                                                  colors.textPrimary
+                                            : colors.textSecondary,
+                                      ),
                                 ),
                               ),
                             ),

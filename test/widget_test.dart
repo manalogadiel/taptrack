@@ -62,7 +62,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Digital ID'), findsNothing);
-      await tester.tap(find.text('Settings'));
+      await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log Out'));
       await tester.pumpAndSettle();
@@ -79,7 +79,7 @@ void main() {
       await tester.tap(find.byKey(const Key('pin_prompt_submit')));
       await tester.pumpAndSettle();
       expect(await pin.getActiveProfileId(), professor.id);
-      await tester.tap(find.text('Settings'));
+      await tester.tap(find.byTooltip('Settings'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log Out'));
       await tester.pumpAndSettle();
@@ -94,7 +94,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(await pin.getActiveRole(), isNull);
       expect(find.text('Student Reyes'), findsOneWidget);
-      expect(find.byKey(const Key('nav_center_nfc_btn')), findsNothing);
+      expect(find.byKey(const Key('nav_scan_btn')), findsNothing);
     },
   );
 }

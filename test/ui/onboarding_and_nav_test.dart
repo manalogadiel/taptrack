@@ -155,38 +155,51 @@ void main() {
       },
     );
 
-    testWidgets('FloatingBottomNav renders all 4 tabs and center NFC trigger', (
-      tester,
-    ) async {
-      NavTab? tappedTab;
-      var scanTapped = false;
+    testWidgets(
+      'FloatingBottomNav shows three icons and the original NFC glyph on the right',
+      (tester) async {
+        NavTab? tappedTab;
+        var scanTapped = false;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark(),
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.bottomCenter,
-              child: FloatingBottomNav(
-                activeTab: NavTab.home,
-                onSelectTab: (tab) => tappedTab = tab,
-                onScanTap: () => scanTapped = true,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: FloatingBottomNav(
+                  activeTab: NavTab.home,
+                  onSelectTab: (tab) => tappedTab = tab,
+                  onScanTap: () => scanTapped = true,
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Schedule'), findsOneWidget);
-      expect(find.text('PDFs'), findsOneWidget);
-      expect(find.text('Settings'), findsOneWidget);
+        expect(find.byTooltip('Home'), findsOneWidget);
+        expect(find.byTooltip('Schedule'), findsOneWidget);
+        expect(find.byTooltip('PDFs'), findsNothing);
+        expect(find.byTooltip('Settings'), findsOneWidget);
 
-      await tester.tap(find.text('Schedule'));
-      expect(tappedTab, NavTab.schedule);
+        await tester.tap(find.byTooltip('Schedule'));
+        expect(tappedTab, NavTab.schedule);
 
-      await tester.tap(find.byKey(const Key('nav_center_nfc_btn')));
-      expect(scanTapped, isTrue);
-    });
+        await tester.tap(find.byKey(const Key('nav_scan_btn')));
+        expect(scanTapped, isTrue);
+        final scan = find.byKey(const Key('nav_scan_btn'));
+        expect(
+          find.descendant(
+            of: scan,
+            matching: find.byIcon(Icons.contactless_rounded),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.getCenter(scan).dx,
+          greaterThan(tester.getCenter(find.byTooltip('Settings')).dx),
+        );
+      },
+    );
   });
 }

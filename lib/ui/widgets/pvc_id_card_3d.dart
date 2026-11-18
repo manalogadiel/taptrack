@@ -7,10 +7,7 @@ enum ScannerGlowState { waiting, scanned, error }
 
 /// Three-dimensional BatStateU PVC student ID card with ambient scan glow.
 class PvcIdCard3D extends StatefulWidget {
-  const PvcIdCard3D({
-    super.key,
-    required this.glowState,
-  });
+  const PvcIdCard3D({super.key, required this.glowState});
 
   final ScannerGlowState glowState;
 
@@ -18,8 +15,29 @@ class PvcIdCard3D extends StatefulWidget {
   State<PvcIdCard3D> createState() => _PvcIdCard3DState();
 }
 
-class _PvcIdCard3DState extends State<PvcIdCard3D> {
+class _PvcIdCard3DState extends State<PvcIdCard3D>
+    with SingleTickerProviderStateMixin {
+  late final _wave = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2800),
+  );
   Offset _tilt = const Offset(-0.05, 0.05);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _wave.stop();
+    } else if (!_wave.isAnimating) {
+      _wave.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _wave.dispose();
+    super.dispose();
+  }
 
   Color get _glowColor {
     switch (widget.glowState) {
@@ -36,11 +54,17 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
   Widget build(BuildContext context) {
     final glow = _glowColor;
 
-    return GestureDetector(
+    final card = GestureDetector(
       onPanUpdate: (details) {
         setState(() {
-          final nextX = (_tilt.dx + details.delta.dy * 0.0025).clamp(-0.14, 0.14);
-          final nextY = (_tilt.dy - details.delta.dx * 0.0025).clamp(-0.16, 0.16);
+          final nextX = (_tilt.dx + details.delta.dy * 0.0025).clamp(
+            -0.14,
+            0.14,
+          );
+          final nextY = (_tilt.dy - details.delta.dx * 0.0025).clamp(
+            -0.16,
+            0.16,
+          );
           _tilt = Offset(nextX, nextY);
         });
       },
@@ -52,7 +76,9 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
           ..rotateX(_tilt.dx)
           ..rotateY(_tilt.dy),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 280),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
           width: 224,
           height: 352,
@@ -251,7 +277,8 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
                                   const SizedBox(width: 9),
                                   const Expanded(
                                     child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
@@ -311,7 +338,66 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
         ),
       ),
     );
+    if (MediaQuery.disableAnimationsOf(context)) return card;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          left: -48,
+          top: -48,
+          right: -48,
+          bottom: -48,
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(painter: _ExpandingGlow(glow, _wave)),
+            ),
+          ),
+        ),
+        card,
+      ],
+    );
   }
+}
+
+/// Two soft wave fronts leave the center in succession. The card's own
+/// shadow supplies the steady halo between waves and in reduced motion.
+class _ExpandingGlow extends CustomPainter {
+  _ExpandingGlow(this.color, this.wave) : super(repaint: wave);
+
+  final Color color;
+  final Animation<double> wave;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const margin = 48.0;
+    final card = Rect.fromLTWH(
+      margin,
+      margin,
+      size.width - 2 * margin,
+      size.height - 2 * margin,
+    );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 11
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14);
+
+    for (final delay in [0.0, .46]) {
+      final phase = (wave.value + delay) % 1;
+      final extent = -25 + phase * 57;
+      final strength = math.sin(math.pi * phase);
+      paint.color = color.withValues(alpha: .53 * strength * strength);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          card.inflate(extent),
+          Radius.circular(math.max(5, 14 + extent)),
+        ),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ExpandingGlow oldDelegate) => oldDelegate.color != color;
 }
 
 class _EmvChipPainter extends CustomPainter {

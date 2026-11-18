@@ -11,7 +11,6 @@ import 'package:taptrack/services/sync/cloud_registration_sync_service.dart';
 import 'package:taptrack/services/widget/home_widget_snapshot_service.dart';
 import 'package:taptrack/ui/screens/home_screen.dart';
 import 'package:taptrack/ui/screens/onboarding_screen.dart';
-import 'package:taptrack/ui/screens/pdfs_screen.dart';
 import 'package:taptrack/ui/screens/scanner_screen.dart';
 import 'package:taptrack/ui/screens/schedule_screen.dart';
 import 'package:taptrack/ui/screens/settings_screen.dart';
@@ -327,8 +326,6 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
               },
               onStartAttendance: launch,
             ),
-            pdfsTabBuilder: (_, _) =>
-                PdfsScreen(repository: widget.repository, professor: professor),
             settingsTabBuilder: (_, _) => _settings(),
           );
         }

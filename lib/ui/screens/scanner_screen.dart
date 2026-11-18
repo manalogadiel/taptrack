@@ -9,6 +9,7 @@ import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
 import 'package:taptrack/services/qr/qr_token_codec.dart';
 import 'package:taptrack/ui/widgets/pvc_id_card_3d.dart';
 import 'package:taptrack/ui/widgets/quick_register_sheet.dart';
+import 'package:taptrack/ui/widgets/sliding_selector.dart';
 
 /// Live NFC + QR + Manual attendance scanning view.
 class ScannerScreen extends StatefulWidget {
@@ -29,7 +30,12 @@ class ScannerScreen extends StatefulWidget {
   State<ScannerScreen> createState() => _ScannerScreenState();
 }
 
-class _ScannerScreenState extends State<ScannerScreen> {
+class _ScannerScreenState extends State<ScannerScreen>
+    with WidgetsBindingObserver {
+  bool _qrMode = false;
+  bool _cameraFailed = false;
+  MobileScannerController? _camera;
+  Future<void> _cameraOperation = Future.value();
   SessionRecord? _session;
   NfcHardwareState? _hardware;
   ScannerGlowState _glowState = ScannerGlowState.waiting;
@@ -44,13 +50,83 @@ class _ScannerScreenState extends State<ScannerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_perform(_initSession));
   }
 
   @override
   void dispose() {
-    widget.nfcService.stopListening();
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(widget.nfcService.stopListening());
+    final camera = _camera;
+    if (camera != null) {
+      unawaited(_cameraOperation.whenComplete(camera.dispose));
+    }
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_session == null || _handlingModal || _session!.closedAt != null) {
+      return;
+    }
+    if (state == AppLifecycleState.resumed) {
+      if (_qrMode && _camera?.value.hasCameraPermission == true) {
+        unawaited(_runCamera(true));
+      } else if (!_qrMode) {
+        unawaited(_perform(_startNfc));
+      }
+    } else if (state == AppLifecycleState.inactive) {
+      if (_qrMode && _camera?.value.hasCameraPermission == true) {
+        unawaited(_runCamera(false));
+      }
+    } else if (state == AppLifecycleState.paused && !_qrMode) {
+      unawaited(widget.nfcService.stopListening());
+    }
+  }
+
+  Future<void> _selectMode(int index) async {
+    final qr = index == 1;
+    if (_busy || _session == null || qr == _qrMode) return;
+    if (qr) {
+      _camera ??= MobileScannerController(
+        autoStart: false,
+        formats: const [BarcodeFormat.qrCode],
+        detectionSpeed: DetectionSpeed.noDuplicates,
+      );
+    }
+    setState(() {
+      _qrMode = qr;
+      _glowState = ScannerGlowState.waiting;
+      _statusLabel = qr ? 'Scan Student QR' : 'Checking NFC...';
+    });
+    if (qr) {
+      await widget.nfcService.stopListening();
+      await _runCamera(true);
+    } else {
+      await _runCamera(false);
+      if (mounted && !_qrMode) await _perform(_startNfc);
+    }
+  }
+
+  Future<void> _runCamera(bool start) {
+    final camera = _camera;
+    if (camera == null) return Future.value();
+    _cameraOperation = _cameraOperation.then((_) async {
+      if (!mounted) return;
+      try {
+        if (start) {
+          if (!_qrMode || _session?.closedAt != null) return;
+          if (_cameraFailed) setState(() => _cameraFailed = false);
+          await camera.start();
+        } else {
+          await camera.stop();
+        }
+      } catch (_) {
+        if (mounted && _qrMode) setState(() => _cameraFailed = true);
+      }
+    });
+    return _cameraOperation;
   }
 
   Future<void> _initSession() async {
@@ -62,8 +138,14 @@ class _ScannerScreenState extends State<ScannerScreen> {
     if (!mounted) return;
     _session = session;
     await _refreshCounts();
+    if (mounted) await _startNfc();
+  }
+
+  Future<void> _startNfc() async {
+    if (_qrMode) return;
+    await widget.nfcService.stopListening();
     final hardware = await widget.nfcService.hardwareState();
-    if (!mounted) return;
+    if (!mounted || _qrMode) return;
     setState(() {
       _hardware = hardware;
       _statusLabel = switch (hardware) {
@@ -74,7 +156,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
     });
     if (hardware == NfcHardwareState.enabled) {
       await widget.nfcService.startListening((uid) {
-        unawaited(_perform(() => _handleNfcUid(uid)));
+        if (!_qrMode) unawaited(_perform(() => _handleNfcUid(uid)));
       });
     }
   }
@@ -199,18 +281,20 @@ class _ScannerScreenState extends State<ScannerScreen> {
     }
   }
 
-  Future<void> _openQrFallback() async {
-    final session = _session;
-    if (session == null || _handlingModal) return;
-    _handlingModal = true;
-    final raw = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => const _QrCameraSheet(),
-    );
-    _handlingModal = false;
-    if (!mounted || raw == null || raw.isEmpty) return;
+  void _detectQr(BarcodeCapture capture) {
+    if (!_qrMode || _busy || !mounted) return;
+    for (final barcode in capture.barcodes) {
+      final raw = barcode.rawValue;
+      if (raw != null && raw.isNotEmpty) {
+        unawaited(_perform(() => _recordQr(raw)));
+        return;
+      }
+    }
+  }
 
+  Future<void> _recordQr(String raw) async {
+    final session = _session;
+    if (session == null || !_qrMode) return;
     final payload = QrTokenCodec.verify(raw);
     if (payload == null) {
       setState(() {
@@ -231,7 +315,9 @@ class _ScannerScreenState extends State<ScannerScreen> {
     if (!mounted) return;
     setState(() {
       _glowState = ScannerGlowState.scanned;
-      _statusLabel = 'Scanned via QR';
+      _statusLabel = checked.status == TapStatus.duplicate
+          ? 'Already checked in'
+          : 'Scanned via QR';
       _lastStudent = checked.student;
       _lastStudentMeta = '${payload.srCode} • QR Check-In';
     });
@@ -242,26 +328,34 @@ class _ScannerScreenState extends State<ScannerScreen> {
     final session = _session;
     if (session == null || _handlingModal) return;
     _handlingModal = true;
-    final submitted = await showModalBottomSheet<({String sr, String name})>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => const _ManualEntrySheet(),
-    );
+    if (_qrMode) await _runCamera(false);
+    if (!mounted) return;
+    ({String sr, String name})? submitted;
+    try {
+      submitted = await showModalBottomSheet<({String sr, String name})>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => const _ManualEntrySheet(),
+      );
+    } finally {
+      if (mounted && _qrMode) await _runCamera(true);
+    }
     _handlingModal = false;
-    if (!mounted || submitted == null) return;
+    final details = submitted;
+    if (!mounted || details == null) return;
 
     final res = await widget.repository.recordManualCheckIn(
       sessionId: session.id,
       courseId: widget.course.id,
-      srCode: submitted.sr,
-      fullName: submitted.name,
+      srCode: details.sr,
+      fullName: details.name,
     );
     if (!mounted) return;
     setState(() {
       _glowState = ScannerGlowState.scanned;
       _statusLabel = 'Added Manually';
       _lastStudent = res.student;
-      _lastStudentMeta = '${submitted.sr} • Manual';
+      _lastStudentMeta = '${details.sr} • Manual';
     });
     await _refreshCounts();
   }
@@ -270,8 +364,22 @@ class _ScannerScreenState extends State<ScannerScreen> {
     final session = _session;
     if (session == null) return;
     await widget.nfcService.stopListening();
+    if (_qrMode) await _runCamera(false);
 
-    final summary = await widget.repository.closeSession(session.id);
+    final SessionSummary summary;
+    try {
+      summary = await widget.repository.closeSession(session.id);
+    } catch (_) {
+      if (mounted) {
+        if (_qrMode) {
+          await _runCamera(true);
+        } else {
+          await _startNfc();
+        }
+      }
+      rethrow;
+    }
+    _session = summary.session;
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -284,6 +392,57 @@ class _ScannerScreenState extends State<ScannerScreen> {
     );
     Navigator.of(context).pop();
   }
+
+  Widget _viewfinder() => SizedBox(
+    key: const ValueKey('qr-stage'),
+    width: 246,
+    height: 352,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final frame = Rect.fromCenter(
+            center: constraints.biggest.center(Offset.zero),
+            width: constraints.maxWidth * .77,
+            height: constraints.maxWidth * .77,
+          );
+          return MobileScanner(
+            controller: _camera,
+            useAppLifecycleState: false,
+            onDetect: _detectQr,
+            scanWindow: frame,
+            placeholderBuilder: (_) => _cameraFailed
+                ? _cameraRetry()
+                : const Center(child: CircularProgressIndicator()),
+            errorBuilder: (_, _) => _cameraRetry(),
+            overlayBuilder: (_, _) => IgnorePointer(
+              child: Center(
+                child: Container(
+                  width: frame.width,
+                  height: frame.height,
+                  decoration: BoxDecoration(
+                    border: Border.all(color: Colors.white70, width: 2),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    ),
+  );
+
+  Widget _cameraRetry() => ColoredBox(
+    color: context.tt.surfaceElevated,
+    child: Center(
+      child: TextButton.icon(
+        onPressed: () => _runCamera(true),
+        icon: const Icon(Icons.refresh_rounded),
+        label: const Text('Retry Camera'),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -344,6 +503,15 @@ class _ScannerScreenState extends State<ScannerScreen> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: 246,
+                        child: SlidingSelector(
+                          labels: const ['NFC', 'QR'],
+                          index: _qrMode ? 1 : 0,
+                          onSelect: (index) => unawaited(_selectMode(index)),
+                        ),
+                      ),
                       const Spacer(flex: 1),
                       // Bare 9px glowing dot + plain status text
                       Row(
@@ -378,7 +546,22 @@ class _ScannerScreenState extends State<ScannerScreen> {
                         ],
                       ),
                       const SizedBox(height: 22),
-                      PvcIdCard3D(glowState: _glowState),
+                      AnimatedSwitcher(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 190),
+                        layoutBuilder: (current, previous) => Stack(
+                          clipBehavior: Clip.none,
+                          alignment: Alignment.center,
+                          children: [if (_qrMode) ...previous, ?current],
+                        ),
+                        child: _qrMode
+                            ? _viewfinder()
+                            : PvcIdCard3D(
+                                key: const ValueKey('nfc-stage'),
+                                glowState: _glowState,
+                              ),
+                      ),
                       const SizedBox(height: 20),
                       if (_lastStudent != null)
                         Column(
@@ -414,23 +597,6 @@ class _ScannerScreenState extends State<ScannerScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          TextButton.icon(
-                            key: const Key('scanner_qr_btn'),
-                            onPressed: () => _perform(_openQrFallback),
-                            icon: const Icon(
-                              Icons.qr_code_scanner_rounded,
-                              size: 19,
-                            ),
-                            label: const Text('QR'),
-                            style: TextButton.styleFrom(
-                              foregroundColor: tt.textSecondary,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 10,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 24),
                           TextButton.icon(
                             key: const Key('scanner_manual_btn'),
                             onPressed: () => _perform(_openManualFallback),
@@ -551,74 +717,6 @@ class _ManualEntrySheetState extends State<_ManualEntrySheet> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _QrCameraSheet extends StatefulWidget {
-  const _QrCameraSheet();
-
-  @override
-  State<_QrCameraSheet> createState() => _QrCameraSheetState();
-}
-
-class _QrCameraSheetState extends State<_QrCameraSheet> {
-  final MobileScannerController _scannerController = MobileScannerController();
-  bool _popped = false;
-
-  @override
-  void dispose() {
-    _scannerController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SizedBox(
-        height: 420,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Scan Digital ID QR',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: MobileScanner(
-                    controller: _scannerController,
-                    onDetect: (capture) {
-                      if (_popped) return;
-                      for (final barcode in capture.barcodes) {
-                        final raw = barcode.rawValue;
-                        if (raw != null && raw.isNotEmpty) {
-                          _popped = true;
-                          Navigator.of(context).pop(raw);
-                          break;
-                        }
-                      }
-                    },
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

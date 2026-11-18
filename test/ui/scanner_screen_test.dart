@@ -71,6 +71,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
           home: ScannerScreen(
             repository: repo,
             professor: prof,
@@ -81,8 +85,16 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('NFC is off'), findsOneWidget);
-      expect(find.byKey(const Key('scanner_qr_btn')), findsOneWidget);
+      expect(find.text('QR'), findsOneWidget);
       expect(find.text('Waiting for ID tap...'), findsNothing);
+      await tester.tap(find.text('QR'));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('qr-stage')), findsOneWidget);
+      expect(find.byType(PvcIdCard3D), findsNothing);
+      await tester.tap(find.text('NFC'));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byType(PvcIdCard3D), findsOneWidget);
+      expect(find.byKey(const ValueKey('qr-stage')), findsNothing);
     });
 
     testWidgets(
@@ -112,6 +124,10 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: AppTheme.dark(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
             home: ScannerScreen(
               repository: repo,
               professor: prof,
@@ -127,7 +143,7 @@ void main() {
         expect(find.text('0 / 1'), findsOneWidget);
         expect(find.byKey(const Key('scanner_status_dot')), findsOneWidget);
         expect(find.text('Waiting for ID tap...'), findsOneWidget);
-        expect(find.byKey(const Key('scanner_qr_btn')), findsOneWidget);
+        expect(find.text('QR'), findsOneWidget);
         expect(find.byKey(const Key('scanner_manual_btn')), findsOneWidget);
         expect(
           find.byKey(const Key('scanner_end_session_btn')),

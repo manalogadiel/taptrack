@@ -9,7 +9,7 @@ import 'package:taptrack/ui/widgets/floating_bottom_nav.dart';
 /// Callback type for shell-level scanner launch.
 typedef CourseScannerLauncher = Future<void> Function(Course? course);
 
-/// Main professor navigation shell hosting Home, Schedule, PDFs, Settings, and center NFC action.
+/// Main professor navigation shell hosting Home, Schedule, Settings, and the NFC action.
 class MainShell extends StatefulWidget {
   const MainShell({
     super.key,
@@ -19,7 +19,6 @@ class MainShell extends StatefulWidget {
     required this.professor,
     required this.homeTabBuilder,
     required this.scheduleTabBuilder,
-    required this.pdfsTabBuilder,
     required this.settingsTabBuilder,
     required this.onLaunchScanner,
   });
@@ -40,8 +39,6 @@ class MainShell extends StatefulWidget {
     CourseScannerLauncher launchScanner,
   )
   scheduleTabBuilder;
-  final Widget Function(BuildContext context, VoidCallback refreshShell)
-  pdfsTabBuilder;
   final Widget Function(BuildContext context, VoidCallback refreshShell)
   settingsTabBuilder;
   final CourseScannerLauncher onLaunchScanner;
@@ -151,7 +148,6 @@ class _MainShellState extends State<MainShell> {
                   _triggerRefresh,
                   widget.onLaunchScanner,
                 ),
-                NavTab.pdfs => widget.pdfsTabBuilder(context, _triggerRefresh),
                 NavTab.settings => widget.settingsTabBuilder(
                   context,
                   _triggerRefresh,

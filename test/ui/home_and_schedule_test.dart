@@ -9,8 +9,8 @@ import 'package:taptrack/services/auth/pin_lock_service.dart';
 import 'package:taptrack/services/sync/cloud_registration_sync_service.dart';
 import 'package:taptrack/ui/screens/course_folder_screen.dart';
 import 'package:taptrack/ui/screens/home_screen.dart';
-import 'package:taptrack/ui/screens/pdfs_screen.dart';
 import 'package:taptrack/ui/screens/schedule_screen.dart';
+import 'package:taptrack/ui/widgets/schedule_week_grid.dart';
 import 'package:taptrack/ui/screens/settings_screen.dart';
 
 void main() {
@@ -159,11 +159,19 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(launchedCourse?.code, 'CS 3103');
+        await tester.tap(find.text('Week'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ScheduleWeekGrid), findsOneWidget);
+        expect(find.text('Mon'), findsOneWidget);
+        expect(find.text('Sun'), findsOneWidget);
+        await tester.tap(find.text('Today'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ScheduleWeekGrid), findsNothing);
       },
     );
 
     testWidgets(
-      'CourseFolderScreen, PdfsScreen & SettingsScreen render core workflows',
+      'course folder keeps PDFs and Settings keeps registration sync',
       (tester) async {
         final c1 = await repo.createCourse(
           professorId: prof.id,
@@ -196,21 +204,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('CS 3103 • Sec A'), findsOneWidget);
+        expect(find.byTooltip('Preview PDF'), findsOneWidget);
+        expect(find.byTooltip('Share PDF'), findsOneWidget);
         await tester.tap(find.text('Students'));
         await tester.pumpAndSettle();
         expect(find.text('Juan A. Dela Cruz'), findsOneWidget);
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.dark(),
-            home: Scaffold(
-              body: PdfsScreen(repository: repo, professor: prof),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('Attendance PDFs'), findsOneWidget);
-        expect(find.text('CS 3103 • Sec A'), findsOneWidget);
 
         ThemeMode? changedTheme;
         await tester.pumpWidget(

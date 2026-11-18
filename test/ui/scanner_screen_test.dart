@@ -103,7 +103,7 @@ void main() {
     });
 
     testWidgets(
-      'ScannerScreen handles known NFC tap and Day 1 Quick Register',
+      'NFC works in QR mode, after resume, and after switching back',
       (tester) async {
         tester.view.physicalSize = const Size(1080, 2200);
         tester.view.devicePixelRatio = 2.0;
@@ -155,16 +155,34 @@ void main() {
           findsOneWidget,
         );
 
-        // Tap known student card
+        await tester.tap(find.text('QR'));
+        await tester.pump();
+        expect(find.byKey(const ValueKey('qr-stage')), findsOneWidget);
         mockNfc.emitTap('04:AA:BB:CC');
-        await tester.pumpAndSettle();
+        await tester.pump();
 
         expect(find.text('Scanned — Marked Present'), findsOneWidget);
         expect(find.text('1 / 1'), findsOneWidget);
         expect(find.text('Maria Clara'), findsOneWidget);
         expect(find.textContaining('24-10002'), findsOneWidget);
-        // 3D PVC card retains placeholder identity
-        expect(find.text('JUAN A.\nDELA CRUZ'), findsOneWidget);
+        expect(find.byKey(const ValueKey('qr-stage')), findsOneWidget);
+        final session = (await repo.getOpenSessionForCourse(course.id))!;
+        final logs = await repo.listSessionLogs(session.id);
+        expect(logs.single.log.method, CheckInMethod.nfc);
+
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        await tester.pump();
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pump();
+        mockNfc.emitTap('04:AA:BB:CC');
+        await tester.pump();
+        expect(find.text('Already checked in'), findsOneWidget);
+
+        await tester.tap(find.text('NFC'));
+        await tester.pumpAndSettle();
+        expect(find.byType(PvcIdCard3D), findsOneWidget);
 
         // Tap unknown NFC UID -> Day 1 registration modal
         mockNfc.emitTap('04:99:88:77');

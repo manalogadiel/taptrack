@@ -45,6 +45,8 @@ class _ScannerScreenState extends State<ScannerScreen>
   String? _lastStudentMeta;
   int _checkedInCount = 0;
   int _enrolledCount = 0;
+  bool _foreground = true;
+  bool _closingSession = false;
   bool _handlingModal = false;
   bool _busy = false;
 
@@ -68,20 +70,22 @@ class _ScannerScreenState extends State<ScannerScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_session == null || _handlingModal || _session!.closedAt != null) {
-      return;
-    }
     if (state == AppLifecycleState.resumed) {
-      if (_qrMode && _camera?.value.hasCameraPermission == true) {
+      _foreground = true;
+      unawaited(_startNfc());
+      if (!_handlingModal &&
+          !_closingSession &&
+          _qrMode &&
+          _camera?.value.hasCameraPermission == true) {
         unawaited(_runCamera(true));
-      } else if (!_qrMode) {
-        unawaited(_perform(_startNfc));
       }
     } else if (state == AppLifecycleState.inactive) {
       if (_qrMode && _camera?.value.hasCameraPermission == true) {
         unawaited(_runCamera(false));
       }
-    } else if (state == AppLifecycleState.paused && !_qrMode) {
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _foreground = false;
       unawaited(widget.nfcService.stopListening());
     }
   }
@@ -99,15 +103,9 @@ class _ScannerScreenState extends State<ScannerScreen>
     setState(() {
       _qrMode = qr;
       _glowState = ScannerGlowState.waiting;
-      _statusLabel = qr ? 'Scan Student QR' : 'Checking NFC...';
+      _statusLabel = qr ? 'Scan Student QR' : _nfcStatus;
     });
-    if (qr) {
-      await widget.nfcService.stopListening();
-      await _runCamera(true);
-    } else {
-      await _runCamera(false);
-      if (mounted && !_qrMode) await _perform(_startNfc);
-    }
+    await _runCamera(qr);
   }
 
   Future<void> _runCamera(bool start) {
@@ -117,7 +115,12 @@ class _ScannerScreenState extends State<ScannerScreen>
       if (!mounted) return;
       try {
         if (start) {
-          if (!_qrMode || _session?.closedAt != null) return;
+          if (!_qrMode ||
+              !_foreground ||
+              _closingSession ||
+              _session?.closedAt != null) {
+            return;
+          }
           if (_cameraFailed) setState(() => _cameraFailed = false);
           await camera.start();
         } else {
@@ -142,23 +145,48 @@ class _ScannerScreenState extends State<ScannerScreen>
     if (mounted) await _startNfc();
   }
 
+  String get _nfcStatus => switch (_hardware) {
+    NfcHardwareState.enabled => 'Waiting for ID tap...',
+    NfcHardwareState.disabled => 'NFC is off',
+    NfcHardwareState.unsupported => 'NFC unavailable',
+    null => 'Checking NFC...',
+  };
+
+  bool get _canReadNfc =>
+      mounted && _foreground && !_closingSession && _session?.isOpen == true;
+
   Future<void> _startNfc() async {
-    if (_qrMode) return;
-    await widget.nfcService.stopListening();
-    final hardware = await widget.nfcService.hardwareState();
-    if (!mounted || _qrMode) return;
+    if (!_canReadNfc) return;
+    NfcHardwareState hardware;
+    try {
+      hardware = await widget.nfcService.hardwareState();
+      if (!_canReadNfc) return;
+      if (hardware == NfcHardwareState.enabled) {
+        await widget.nfcService.startListening((uid) {
+          if (_canReadNfc) unawaited(_perform(() => _handleNfcUid(uid)));
+        });
+      } else {
+        await widget.nfcService.stopListening();
+      }
+    } catch (_) {
+      hardware = NfcHardwareState.unsupported;
+    }
+    if (!_canReadNfc) return;
     setState(() {
       _hardware = hardware;
-      _statusLabel = switch (hardware) {
-        NfcHardwareState.enabled => 'Waiting for ID tap...',
-        NfcHardwareState.disabled => 'NFC is off',
-        NfcHardwareState.unsupported => 'NFC unavailable',
-      };
+      if (!_qrMode) _statusLabel = _nfcStatus;
     });
-    if (hardware == NfcHardwareState.enabled) {
-      await widget.nfcService.startListening((uid) {
-        if (!_qrMode) unawaited(_perform(() => _handleNfcUid(uid)));
-      });
+  }
+
+  Future<T?> _withScannerSheet<T>(Future<T?> Function() show) async {
+    _handlingModal = true;
+    if (_qrMode) await _runCamera(false);
+    if (!mounted) return null;
+    try {
+      return await show();
+    } finally {
+      if (mounted && _qrMode) await _runCamera(true);
+      _handlingModal = false;
     }
   }
 
@@ -248,17 +276,17 @@ class _ScannerScreenState extends State<ScannerScreen>
         await _refreshCounts();
 
       case TapStatus.unregisteredCard:
-        _handlingModal = true;
         setState(() {
           _glowState = ScannerGlowState.error;
           _statusLabel = 'Unregistered Card';
         });
-        final regData = await QuickRegisterSheet.show(
-          context,
-          nfcUid: uid,
-          section: widget.course.section,
+        final regData = await _withScannerSheet(
+          () => QuickRegisterSheet.show(
+            context,
+            nfcUid: uid,
+            section: widget.course.section,
+          ),
         );
-        _handlingModal = false;
         if (!mounted) return;
         if (regData != null) {
           final registered = await widget.repository.registerAndCheckInNfc(
@@ -328,21 +356,13 @@ class _ScannerScreenState extends State<ScannerScreen>
   Future<void> _openManualFallback() async {
     final session = _session;
     if (session == null || _handlingModal) return;
-    _handlingModal = true;
-    if (_qrMode) await _runCamera(false);
-    if (!mounted) return;
-    ({String sr, String name})? submitted;
-    try {
-      submitted = await showModalBottomSheet<({String sr, String name})>(
+    final details = await _withScannerSheet(
+      () => showModalBottomSheet<({String sr, String name})>(
         context: context,
         isScrollControlled: true,
         builder: (_) => const _ManualEntrySheet(),
-      );
-    } finally {
-      if (mounted && _qrMode) await _runCamera(true);
-    }
-    _handlingModal = false;
-    final details = submitted;
+      ),
+    );
     if (!mounted || details == null) return;
 
     final res = await widget.repository.recordManualCheckIn(
@@ -364,19 +384,18 @@ class _ScannerScreenState extends State<ScannerScreen>
   Future<void> _endSession() async {
     final session = _session;
     if (session == null) return;
-    await widget.nfcService.stopListening();
-    if (_qrMode) await _runCamera(false);
+    _closingSession = true;
 
     final SessionSummary summary;
     try {
+      await widget.nfcService.stopListening();
+      if (_qrMode) await _runCamera(false);
       summary = await widget.repository.closeSession(session.id);
     } catch (_) {
+      _closingSession = false;
       if (mounted) {
-        if (_qrMode) {
-          await _runCamera(true);
-        } else {
-          await _startNfc();
-        }
+        await _startNfc();
+        if (_qrMode) await _runCamera(true);
       }
       rethrow;
     }

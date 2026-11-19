@@ -77,6 +77,7 @@ abstract class NfcScannerService {
       await hardwareState() == NfcHardwareState.enabled;
   Future<void> startListening(void Function(String uid) onUid);
   Future<void> stopListening();
+  Future<void> updateIosAlertMessage(String message) async {}
   Future<void> waitForCameraRelease() async {}
 }
 
@@ -87,6 +88,8 @@ class AndroidNfcService extends NfcScannerService {
 
   final NfcCooldownFilter _cooldown;
   bool _active = false;
+  bool _wantListening = false;
+  void Function(String uid)? _activeOnUid;
 
   @override
   Future<NfcHardwareState> hardwareState() async {
@@ -130,14 +133,28 @@ class AndroidNfcService extends NfcScannerService {
   @override
   Future<void> startListening(void Function(String uid) onUid) =>
       _serialize(() async {
+        _activeOnUid = onUid;
+        _wantListening = true;
         if (_active || !await isAvailable()) return;
         _cooldown.clear();
         await NfcManager.instance.startSession(
           pollingOptions: const {NfcPollingOption.iso14443},
-          alertMessageIos: 'Hold your ID card near the top of your iPhone.',
+          alertMessageIos: 'Hold ID card near the top of your iPhone.',
           invalidateAfterFirstReadIos: false,
-          onSessionErrorIos: (_) {
+          onSessionErrorIos: (error) {
             _active = false;
+            final cb = _activeOnUid;
+            if (_wantListening &&
+                cb != null &&
+                error.code ==
+                    NfcReaderErrorCodeIos
+                        .readerSessionInvalidationErrorSessionTimeout) {
+              Future<void>.delayed(const Duration(milliseconds: 350), () {
+                if (_wantListening && !_active && _activeOnUid == cb) {
+                  unawaited(startListening(cb));
+                }
+              });
+            }
           },
           onDiscovered: (tag) {
             final uid = _extractTagUid(tag);
@@ -148,7 +165,23 @@ class AndroidNfcService extends NfcScannerService {
       });
 
   @override
+  Future<void> updateIosAlertMessage(String message) async {
+    if (!_active || kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
+    try {
+      await NfcManagerIos.instance.tagSessionSetAlertMessage(
+        alertMessage: message,
+      );
+    } catch (_) {
+      // Session may have just closed between the read and the UI update.
+    }
+  }
+
+  @override
   Future<void> stopListening() => _serialize(() async {
+    _wantListening = false;
+    _activeOnUid = null;
     if (!_active) return;
     _active = false;
     try {

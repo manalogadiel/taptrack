@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/data/db/app_database.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
+import 'package:taptrack/services/qr/qr_token_codec.dart';
 import 'package:taptrack/ui/screens/scanner_screen.dart';
 import 'package:taptrack/ui/widgets/pvc_id_card_3d.dart';
 
@@ -90,6 +92,8 @@ void main() {
       await tester.tap(find.text('QR'));
       await tester.pump();
       expect(find.byKey(const ValueKey('qr-stage')), findsOneWidget);
+      expect(find.byType(MobileScanner), findsOneWidget);
+      expect(find.text('Open QR camera'), findsNothing);
       final viewfinder = tester.getSize(
         find.byKey(const ValueKey('qr-viewfinder')),
       );
@@ -158,6 +162,16 @@ void main() {
         await tester.tap(find.text('QR'));
         await tester.pump();
         expect(find.byKey(const ValueKey('qr-stage')), findsOneWidget);
+        expect(find.byType(MobileScanner), findsNothing);
+        expect(find.text('Waiting for ID tap...'), findsOneWidget);
+
+        await tester.tap(find.text('Open QR camera'));
+        await tester.pump();
+        expect(find.byType(MobileScanner), findsOneWidget);
+        await tester.tap(find.text('Pause camera to tap ID'));
+        await tester.pump();
+        expect(find.byType(MobileScanner), findsNothing);
+
         mockNfc.emitTap('04:AA:BB:CC');
         await tester.pump();
 
@@ -176,9 +190,25 @@ void main() {
           AppLifecycleState.resumed,
         );
         await tester.pump();
+        expect(find.byType(MobileScanner), findsNothing);
         mockNfc.emitTap('04:AA:BB:CC');
         await tester.pump();
         expect(find.text('Already checked in'), findsOneWidget);
+
+        await tester.tap(find.text('Open QR camera'));
+        await tester.pump();
+        final qrCode = QrTokenCodec.encode(
+          srCode: '24-10002',
+          fullName: 'Maria Clara',
+          program: 'BS Computer Science',
+        );
+        tester.widget<MobileScanner>(find.byType(MobileScanner)).onDetect!(
+          BarcodeCapture(barcodes: [Barcode(rawValue: qrCode)]),
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('QR Check-In'), findsOneWidget);
+        expect(find.byType(MobileScanner), findsNothing);
+        expect(find.text('Open QR camera'), findsOneWidget);
 
         await tester.tap(find.text('NFC'));
         await tester.pumpAndSettle();

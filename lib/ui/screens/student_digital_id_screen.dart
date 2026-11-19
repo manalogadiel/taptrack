@@ -18,6 +18,9 @@ class StudentDigitalIdScreen extends StatefulWidget {
     this.onEditProfile,
     this.clock,
     this.profilePhoto,
+    this.showGoogleSignIn = false,
+    this.awaitingGoogleSignIn = false,
+    this.onGoogleSignIn,
   });
 
   final Student student;
@@ -26,6 +29,9 @@ class StudentDigitalIdScreen extends StatefulWidget {
   final VoidCallback? onEditProfile;
   final DateTime Function()? clock;
   final Uint8List? profilePhoto;
+  final bool showGoogleSignIn;
+  final bool awaitingGoogleSignIn;
+  final VoidCallback? onGoogleSignIn;
 
   @override
   State<StudentDigitalIdScreen> createState() => _StudentDigitalIdScreenState();
@@ -35,7 +41,6 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
   Timer? _ticker;
   late String _token;
   late int _secondsRemaining;
-  late int _lastBucket;
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
 
@@ -64,11 +69,9 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
   void _refreshToken() {
     final now = _now();
     final epochSec = now.toUtc().millisecondsSinceEpoch ~/ 1000;
-    final bucket = epochSec ~/ 30;
     final remaining = 30 - (epochSec % 30);
 
     setState(() {
-      _lastBucket = bucket;
       _secondsRemaining = remaining;
       _token = QrTokenCodec.encode(
         srCode: widget.student.srCode,
@@ -177,7 +180,7 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'Token #$_lastBucket • Refreshes in ${_secondsRemaining}s',
+                      'QR refreshes in ${_secondsRemaining}s',
                       style: TextStyle(
                         color: tt.textSecondary,
                         fontSize: 12,
@@ -194,6 +197,18 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
                   onPressed: widget.onRegister,
                   icon: const Icon(Icons.nfc_rounded),
                   label: const Text('Register School ID'),
+                ),
+              ],
+              if (widget.showGoogleSignIn) ...[
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  onPressed: widget.onGoogleSignIn,
+                  icon: const Icon(Icons.login_rounded),
+                  label: Text(
+                    widget.awaitingGoogleSignIn
+                        ? 'Finish Google sign-in'
+                        : 'Sign in with Google to sync',
+                  ),
                 ),
               ],
               const SizedBox(height: 22),

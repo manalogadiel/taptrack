@@ -1,5 +1,5 @@
 const challengePattern = /^[a-f0-9]{64}$/;
-const ticketPattern = /^([a-f0-9]{64})\.([0-9]{10,12})\.([a-f0-9]{64})$/;
+const ticketPattern = /^(professor|student)\.([a-f0-9]{64})\.([0-9]{10,12})\.([a-f0-9]{64})$/;
 const clientIdPattern = /^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/;
 const signInLifetime = 10 * 60;
 const sessionLifetime = 30 * 24 * 60 * 60;
@@ -27,42 +27,46 @@ const key = (secret) => crypto.subtle.importKey(
 );
 
 function enabled(env) {
-  return clientIdPattern.test(env.PROFESSOR_GOOGLE_CLIENT_ID ?? "") && env.PROFESSOR_SIGN_IN_SECRET;
+  return clientIdPattern.test(env.TAPTRACK_GOOGLE_CLIENT_ID ?? "") && env.TAPTRACK_GOOGLE_SIGN_IN_SECRET;
 }
 
 async function verifyTicket(ticket, secret) {
   const parsed = typeof ticket === "string" && ticketPattern.exec(ticket);
   if (!parsed) return null;
-  const [, challenge, deadline, signature] = parsed;
+  const [, role, challenge, deadline, signature] = parsed;
   if (Number(deadline) <= Math.floor(Date.now() / 1000)) return null;
   const proof = Uint8Array.from(signature.match(/../g), (byte) => Number.parseInt(byte, 16));
   const valid = await crypto.subtle.verify(
-    "HMAC", await key(secret), proof, utf8.encode(`${challenge}.${deadline}`),
+    "HMAC", await key(secret), proof, utf8.encode(`${role}.${challenge}.${deadline}`),
   );
-  return valid ? challenge : null;
+  return valid ? { role, challenge } : null;
 }
 
-export async function startProfessorSignIn(request, env, reply) {
+export async function startGoogleSignIn(request, env, role, reply) {
   if (!enabled(env)) {
     return reply({ error: "Sign-in unavailable" }, 503);
   }
   const challenge = request.headers.get("X-TapTrack-Sign-In") ?? "";
   if (!challengePattern.test(challenge)) return reply({ error: "Invalid sign-in request" }, 400);
   const now = Math.floor(Date.now() / 1000);
-  const payload = `${challenge}.${now + signInLifetime}`;
-  const signature = await crypto.subtle.sign("HMAC", await key(env.PROFESSOR_SIGN_IN_SECRET), utf8.encode(payload));
+  const payload = `${role}.${challenge}.${now + signInLifetime}`;
+  const signature = await crypto.subtle.sign("HMAC", await key(env.TAPTRACK_GOOGLE_SIGN_IN_SECRET), utf8.encode(payload));
   return reply({ ticket: `${payload}.${hex(signature)}` }, 201);
 }
 
-export async function showProfessorSignIn(env, url) {
+export async function showGoogleSignIn(env, url, role) {
   if (!enabled(env)) return page(503, "Sign-in unavailable", "Try again later.");
   const ticket = url.searchParams.get("ticket") ?? "";
-  if (!await verifyTicket(ticket, env.PROFESSOR_SIGN_IN_SECRET)) {
+  const signed = await verifyTicket(ticket, env.TAPTRACK_GOOGLE_SIGN_IN_SECRET);
+  if (signed?.role !== role) {
     return page(410, "Sign-in expired", "Start again from TapTrack.");
   }
-  return page(200, "Connect TapTrack", "Use your approved Google account if you started signing in from TapTrack on this phone.",
+  const detail = role === "professor"
+    ? "Use your approved Google account if you started signing in from TapTrack on this phone."
+    : "Sign in with the Google account you’ll use for your student registration.";
+  return page(200, "Connect TapTrack", detail,
     `<script src="https://accounts.google.com/gsi/client" async></script>
-<div id="g_id_onload" data-client_id="${env.PROFESSOR_GOOGLE_CLIENT_ID}" data-nonce="${ticket}"
+<div id="g_id_onload" data-client_id="${env.TAPTRACK_GOOGLE_CLIENT_ID}" data-nonce="${ticket}"
   data-ux_mode="redirect" data-auto_prompt="false" data-login_uri="${url.protocol}//${url.host}/professor/google-callback"></div>
 <div class="g_id_signin" data-type="standard" data-text="signin_with"></div>`);
 }
@@ -88,14 +92,14 @@ async function verifiedGoogleIdentity(token, env) {
   const now = Math.floor(Date.now() / 1000);
   if (header?.alg !== "RS256" || typeof header.kid !== "string" ||
       !payload || !["https://accounts.google.com", "accounts.google.com"].includes(payload.iss) ||
-      payload.aud !== env.PROFESSOR_GOOGLE_CLIENT_ID ||
-      (payload.azp !== undefined && payload.azp !== env.PROFESSOR_GOOGLE_CLIENT_ID) ||
+      payload.aud !== env.TAPTRACK_GOOGLE_CLIENT_ID ||
+      (payload.azp !== undefined && payload.azp !== env.TAPTRACK_GOOGLE_CLIENT_ID) ||
       !Number.isSafeInteger(payload.exp) || payload.exp <= now ||
       !Number.isSafeInteger(payload.iat) || payload.iat > now + 60 ||
       typeof payload.sub !== "string" || !payload.sub || payload.email_verified !== true ||
       typeof payload.email !== "string") return null;
-  const challenge = await verifyTicket(payload.nonce, env.PROFESSOR_SIGN_IN_SECRET);
-  if (!challenge) return null;
+  const signed = await verifyTicket(payload.nonce, env.TAPTRACK_GOOGLE_SIGN_IN_SECRET);
+  if (!signed) return null;
   const response = await fetch("https://www.googleapis.com/oauth2/v3/certs");
   if (!response.ok) throw new Error("Google signing keys unavailable");
   const { keys } = await response.json();
@@ -106,17 +110,36 @@ async function verifiedGoogleIdentity(token, env) {
   if (!await crypto.subtle.verify(algorithm, publicKey, signature, utf8.encode(`${parts[0]}.${parts[1]}`))) return null;
   const email = payload.email.trim().toLowerCase();
   if (!email.endsWith("@gmail.com") && payload.hd !== email.split("@").at(-1)) return null;
-  return { email, subject: payload.sub, challenge };
+  return { email, subject: payload.sub, ...signed };
 }
 
-export async function confirmProfessorSignIn(request, env) {
-  if (!enabled(env)) return page(503, "Sign-in unavailable", "Try again later.");
-  const length = Number(request.headers.get("Content-Length"));
-  if (!Number.isSafeInteger(length) || length <= 0 || length > 16384 ||
-      !request.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded")) {
-    return page(400, "Invalid sign-in", "Start again from TapTrack.");
+async function readSignInForm(request) {
+  const contentType = request.headers.get("Content-Type")?.split(";", 1)[0]?.trim();
+  if (contentType !== "application/x-www-form-urlencoded" || !request.body) return null;
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let size = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return new URLSearchParams(text + decoder.decode());
+      size += value.length;
+      if (size > 16384) {
+        await reader.cancel();
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } catch {
+    return null;
   }
-  const form = await request.formData();
+}
+
+export async function confirmGoogleSignIn(request, env) {
+  if (!enabled(env)) return page(503, "Sign-in unavailable", "Try again later.");
+  const form = await readSignInForm(request);
+  if (!form) return page(400, "Invalid sign-in", "Start again from TapTrack.");
   const csrf = form.get("g_csrf_token");
   const cookie = (request.headers.get("Cookie") ?? "").match(/(?:^|;\s*)g_csrf_token=([^;]+)/)?.[1];
   if (typeof csrf !== "string" || !csrf || cookie !== csrf) {
@@ -125,6 +148,14 @@ export async function confirmProfessorSignIn(request, env) {
   const identity = await verifiedGoogleIdentity(form.get("credential"), env);
   if (!identity) return page(403, "Google sign-in could not be verified", "Start again from TapTrack.");
   const now = Math.floor(Date.now() / 1000);
+  if (identity.role === "student") {
+    const session = await env.DB.prepare(
+      `INSERT OR IGNORE INTO student_google_sessions (token_hash, google_subject, expires_at)
+       VALUES (?, ?, ?) RETURNING token_hash`,
+    ).bind(identity.challenge, identity.subject, now + sessionLifetime).first();
+    if (!session) return page(410, "Sign-in already used", "Return to TapTrack or start a new sign-in.");
+    return page(200, "Phone connected", "Return to TapTrack to sync your registration.");
+  }
   const [, session] = await env.DB.batch([
     env.DB.prepare(
       "UPDATE approved_professors SET google_subject = ? WHERE email = ? AND enabled = 1 AND google_subject IS NULL",

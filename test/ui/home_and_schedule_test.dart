@@ -278,7 +278,7 @@ void main() {
         repo,
         storage: storage,
         hostedEndpoint: endpoint,
-        professorGoogleSignIn: false,
+        googleSignIn: false,
       );
 
       expect(await hosted.connection(prof.id), isNull);
@@ -313,7 +313,7 @@ void main() {
       expect(saved?.token, token);
     });
 
-    testWidgets('professor Google sign-in displays the Google action', (
+    testWidgets('both roles open Google sign-in without a code dialog', (
       tester,
     ) async {
       final professor = await repo.saveProfessor(
@@ -321,29 +321,45 @@ void main() {
         department: 'CS',
         pinHash: '1234',
       );
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SettingsScreen(
-              repository: repo,
-              pinLockService: pinLock,
-              professor: professor,
-              themeMode: ThemeMode.system,
-              onThemeModeChanged: (_) {},
-              onLogout: () {},
-              cloud: CloudRegistrationSyncService(
-                repo,
-                storage: InMemoryKeyValueStore(),
-                hostedEndpoint: 'https://taptrack.example/registrations',
-                professorGoogleSignIn: true,
+      final student = await repo.createStudentAccount(
+        srCode: '24-10000',
+        fullName: 'Student Reyes',
+        program: 'CS',
+        section: 'A',
+      );
+      var opened = 0;
+      for (final role in AppRole.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SettingsScreen(
+                repository: repo,
+                pinLockService: pinLock,
+                professor: role == AppRole.professor ? professor : null,
+                student: role == AppRole.student ? student : null,
+                themeMode: ThemeMode.system,
+                onThemeModeChanged: (_) {},
+                onLogout: () {},
+                cloud: CloudRegistrationSyncService(
+                  repo,
+                  storage: InMemoryKeyValueStore(),
+                  hostedEndpoint: 'https://taptrack.example/registrations',
+                  googleSignIn: true,
+                ),
+                syncResult: RegistrationSyncResult.unconfigured,
+                onGoogleSignIn: () => opened++,
               ),
-              syncResult: RegistrationSyncResult.unconfigured,
             ),
           ),
-        ),
-      );
-      expect(find.text('Sign in with Google'), findsOneWidget);
-      expect(find.text('Access token'), findsNothing);
+        );
+        final signIn = find.text('Sign in with Google');
+        await tester.ensureVisible(signIn);
+        await tester.pump();
+        await tester.tap(signIn);
+        await tester.pumpAndSettle();
+        expect(find.text('Access token'), findsNothing);
+      }
+      expect(opened, 2);
     });
   });
 }

@@ -11,7 +11,6 @@ import 'package:taptrack/services/auth/pin_lock_service.dart';
 import 'package:taptrack/services/sync/cloud_registration_sync_service.dart';
 import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
 import 'package:taptrack/ui/widgets/profile_avatar.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// Settings for appearance, registration sync, and local accounts.
 class SettingsScreen extends StatefulWidget {
@@ -32,6 +31,7 @@ class SettingsScreen extends StatefulWidget {
     this.profilePhoto,
     this.onProfilePhotoChanged,
     this.onRegisterId,
+    this.onGoogleSignIn,
   }) : assert((professor == null) != (student == null));
 
   final TapTrackRepository repository;
@@ -49,6 +49,7 @@ class SettingsScreen extends StatefulWidget {
   final Uint8List? profilePhoto;
   final ValueChanged<Uint8List>? onProfilePhotoChanged;
   final VoidCallback? onRegisterId;
+  final VoidCallback? onGoogleSignIn;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -57,34 +58,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _pickingPhoto = false;
   bool _checkingRegistrations = false;
-  bool _openingGoogle = false;
-  bool get _usesGoogle =>
-      widget.professor != null &&
-      (widget.cloud?.usesProfessorGoogleSignIn ?? false);
-
-  Future<void> _signInWithGoogle() async {
-    setState(() => _openingGoogle = true);
-    try {
-      final url = await widget.cloud!.beginProfessorGoogleSignIn(
-        widget.professor!.id,
-      );
-      if (!mounted) return;
-      if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
-        throw StateError('Could not open browser');
-      }
-      if (mounted) widget.onSyncChanged?.call();
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Couldn’t start Google sign-in. Try again online.'),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _openingGoogle = false);
-    }
-  }
+  bool get _usesGoogle => widget.cloud?.usesGoogleSignIn ?? false;
 
   Future<void> _checkRegistrations() async {
     setState(() => _checkingRegistrations = true);
@@ -325,7 +299,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     }),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: _usesGoogle
-                        ? (_openingGoogle ? null : _signInWithGoogle)
+                        ? widget.onGoogleSignIn
                         : () => _syncSettings(context),
                   ),
                 if (widget.professor != null &&

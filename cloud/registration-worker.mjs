@@ -1,4 +1,4 @@
-import { confirmProfessorSignIn, showProfessorSignIn, startProfessorSignIn } from "./professor-sign-in.mjs";
+import { confirmGoogleSignIn, showGoogleSignIn, startGoogleSignIn } from "./google-sign-in.mjs";
 
 const headers = {
   "Cache-Control": "no-store",
@@ -13,15 +13,20 @@ async function authenticate(request, db) {
   if (!match) return null;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(match[1]));
   const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const now = Math.floor(Date.now() / 1000);
   return db.prepare(
     `SELECT access.cohort, access.role, access.sr_code, access.section, access.all_registrations,
-            access.professor_email
+            access.professor_email, NULL AS student_subject
      FROM registration_access AS access
      LEFT JOIN approved_professors AS professors ON professors.email = access.professor_email
      WHERE access.token_hash = ? AND access.revoked = 0
        AND (access.expires_at IS NULL OR access.expires_at > ?)
-       AND (access.professor_email IS NULL OR professors.enabled = 1)`,
-  ).bind(hash, Math.floor(Date.now() / 1000)).first();
+       AND (access.professor_email IS NULL OR professors.enabled = 1)
+     UNION ALL
+     SELECT 'taptrack-university', 'student', NULL, NULL, 0, NULL, google_subject
+     FROM student_google_sessions WHERE token_hash = ? AND expires_at > ?
+     LIMIT 1`,
+  ).bind(hash, now, hash, now).first();
 }
 
 async function readRegistration(request) {
@@ -61,24 +66,37 @@ async function readRegistration(request) {
 async function submit(request, db, account) {
   const row = await readRegistration(request);
   if (!row) return reply({ error: "Invalid registration" }, 400);
-  if (row.sr_code !== account.sr_code || row.section !== account.section) {
+  const subject = account.student_subject;
+  if (subject === null && (row.sr_code !== account.sr_code || row.section !== account.section)) {
     return reply({ error: "Registration outside access scope" }, 403);
   }
   const save = await db.prepare(
-    `INSERT INTO pending_registrations (id, cohort, sr_code, full_name, program, section, nfc_uid)
-     SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM registration_events WHERE id = ?)
+    `INSERT INTO pending_registrations
+       (id, cohort, sr_code, full_name, program, section, nfc_uid, google_student_subject)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?
+     WHERE NOT EXISTS (SELECT 1 FROM registration_events WHERE id = ?)
+       AND NOT EXISTS (
+         SELECT 1 FROM pending_registrations
+         WHERE cohort <> ? AND (sr_code = ? OR nfc_uid = ?)
+           AND (? IS NOT NULL OR google_student_subject IS NOT NULL)
+       )
      ON CONFLICT (cohort, sr_code) DO UPDATE SET
        id = excluded.id, full_name = excluded.full_name, program = excluded.program
      WHERE pending_registrations.nfc_uid = excluded.nfc_uid
        AND pending_registrations.section = excluded.section
+       AND pending_registrations.google_student_subject IS excluded.google_student_subject
        AND (pending_registrations.full_name <> excluded.full_name OR pending_registrations.program <> excluded.program)
      ON CONFLICT DO NOTHING RETURNING id`,
-  ).bind(row.id, account.cohort, row.sr_code, row.full_name, row.program, row.section, row.nfc_uid, row.id).first();
+  ).bind(
+    row.id, account.cohort, row.sr_code, row.full_name, row.program, row.section, row.nfc_uid, subject,
+    row.id, account.cohort, row.sr_code, row.nfc_uid, subject,
+  ).first();
   if (save) return reply({ saved: true }, 201);
   const existing = await db.prepare(
-    "SELECT nfc_uid, section FROM pending_registrations WHERE cohort = ? AND sr_code = ?",
+    "SELECT nfc_uid, section, google_student_subject FROM pending_registrations WHERE cohort = ? AND sr_code = ?",
   ).bind(account.cohort, row.sr_code).first();
-  return existing?.nfc_uid === row.nfc_uid && existing.section === row.section
+  return existing?.nfc_uid === row.nfc_uid && existing.section === row.section &&
+    existing.google_student_subject === subject
     ? reply({ saved: true })
     : reply({ error: "Registration conflict" }, 409);
 }
@@ -105,20 +123,20 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
-      if (url.pathname === "/professor/device" && request.method === "POST") {
-        return await startProfessorSignIn(request, env, reply);
-      }
-      if (url.pathname === "/professor/sign-in" && request.method === "GET") {
-        return await showProfessorSignIn(env, url);
+      const googleRoute = /^\/(student|professor)\/(device|sign-in|session)$/.exec(url.pathname);
+      if (googleRoute) {
+        const [, role, action] = googleRoute;
+        if (action === "device" && request.method === "POST") return await startGoogleSignIn(request, env, role, reply);
+        if (action === "sign-in" && request.method === "GET") return await showGoogleSignIn(env, url, role);
+        if (action === "session" && request.method === "GET") {
+          const session = await authenticate(request, env.DB);
+          const connected = role === "professor" ? session?.professor_email : session?.student_subject;
+          return connected ? reply({ connected: true }) : reply({ error: "Unauthorized" }, 401);
+        }
+        return reply({ error: "Method not allowed" }, 405);
       }
       if (url.pathname === "/professor/google-callback" && request.method === "POST") {
-        return await confirmProfessorSignIn(request, env);
-      }
-      if (url.pathname === "/professor/session" && request.method === "GET") {
-        const session = await authenticate(request, env.DB);
-        return session?.professor_email
-          ? reply({ connected: true })
-          : reply({ error: "Unauthorized" }, 401);
+        return await confirmGoogleSignIn(request, env);
       }
       if (url.pathname !== "/registrations") return reply({ error: "Not found" }, 404);
       const account = await authenticate(request, env.DB);

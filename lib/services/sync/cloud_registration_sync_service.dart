@@ -49,9 +49,7 @@ class CloudRegistrationSyncService {
     String hostedEndpoint = const String.fromEnvironment(
       'TAPTRACK_REGISTRATION_URL',
     ),
-    this.professorGoogleSignIn = const bool.fromEnvironment(
-      'TAPTRACK_PROFESSOR_GOOGLE_SIGN_IN',
-    ),
+    this.googleSignIn = const bool.fromEnvironment('TAPTRACK_GOOGLE_SIGN_IN'),
   }) : _storage = storage ?? SecureKeyValueStore(),
        hostedEndpoint = hostedEndpoint.trim().isEmpty
            ? null
@@ -60,16 +58,15 @@ class CloudRegistrationSyncService {
   final TapTrackRepository repository;
   final Uri? hostedEndpoint;
   final KeyValueStore _storage;
-  final bool professorGoogleSignIn;
-  bool get usesProfessorGoogleSignIn =>
-      professorGoogleSignIn && hostedEndpoint != null;
+  final bool googleSignIn;
+  bool get usesGoogleSignIn => googleSignIn && hostedEndpoint != null;
 
   String _key(String profile) => 'taptrack.registration.sync.$profile';
   String _pendingKey(String profile) => '${_key(profile)}.google';
 
-  Future<Uri> beginProfessorGoogleSignIn(String profile) async {
+  Future<Uri> beginGoogleSignIn(String profile, AppRole role) async {
     final endpoint = hostedEndpoint;
-    if (!usesProfessorGoogleSignIn || endpoint == null) {
+    if (!usesGoogleSignIn || endpoint == null) {
       throw StateError('Google sign-in is unavailable');
     }
     final random = Random.secure();
@@ -84,7 +81,7 @@ class CloudRegistrationSyncService {
         client,
         null,
         'POST',
-        endpoint.replace(path: '/professor/device'),
+        endpoint.replace(path: '/${role.name}/device'),
         null,
         extraHeaders: {'X-TapTrack-Sign-In': hash},
       );
@@ -94,8 +91,9 @@ class CloudRegistrationSyncService {
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       final ticket = body['ticket'] as String;
       final parts = ticket.split('.');
-      if (parts.length != 3 ||
-          parts.first != hash ||
+      if (parts.length != 4 ||
+          parts.first != role.name ||
+          parts[1] != hash ||
           !RegExp(r'^[a-f0-9]{64}$').hasMatch(parts.last)) {
         throw const FormatException('Invalid sign-in ticket');
       }
@@ -104,11 +102,12 @@ class CloudRegistrationSyncService {
         jsonEncode({
           'url': endpoint.toString(),
           'token': token,
-          'expires': int.parse(parts[1]),
+          'role': role.name,
+          'expires': int.parse(parts[2]),
         }),
       );
       return endpoint.replace(
-        path: '/professor/sign-in',
+        path: '/${role.name}/sign-in',
         queryParameters: {'ticket': ticket},
       );
     } finally {
@@ -116,16 +115,19 @@ class CloudRegistrationSyncService {
     }
   }
 
-  Future<bool> _completeProfessorGoogleSignIn(
+  Future<bool> _completeGoogleSignIn(
     HttpClient client,
     String profile,
+    AppRole role,
     bool Function() isCurrent,
   ) async {
     final pending = await _storage.read(_pendingKey(profile));
     if (pending == null || !isCurrent()) return false;
     final saved = jsonDecode(pending) as Map<String, dynamic>;
     final hosted = hostedEndpoint!;
-    if (saved['url'] != hosted.toString()) return false;
+    if (saved['url'] != hosted.toString() || saved['role'] != role.name) {
+      return false;
+    }
     final candidate = CloudRegistrationConnection(
       hosted.toString(),
       saved['token'] as String,
@@ -134,7 +136,7 @@ class CloudRegistrationSyncService {
       client,
       candidate,
       'GET',
-      hosted.replace(path: '/professor/session'),
+      hosted.replace(path: '/${role.name}/session'),
       null,
     );
     if (!isCurrent() || await _storage.read(_pendingKey(profile)) != pending) {
@@ -196,9 +198,8 @@ class CloudRegistrationSyncService {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
       final awaitingSignIn =
-          role == AppRole.professor &&
-          usesProfessorGoogleSignIn &&
-          await _completeProfessorGoogleSignIn(client, profile, isCurrent);
+          usesGoogleSignIn &&
+          await _completeGoogleSignIn(client, profile, role, isCurrent);
       final settings = await connection(profile);
       if (settings == null) {
         return awaitingSignIn

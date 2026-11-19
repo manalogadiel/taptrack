@@ -11,6 +11,7 @@ test("student edits sync by cursor and only approved professors can read all reg
     sqlite.exec(readFileSync(new URL("./migrations/0001_registrations.sql", import.meta.url), "utf8"));
     sqlite.exec(readFileSync(new URL("./migrations/0002_registration_updates.sql", import.meta.url), "utf8"));
     sqlite.exec(readFileSync(new URL("./migrations/0003_professor_sign_in.sql", import.meta.url), "utf8"));
+    sqlite.exec(readFileSync(new URL("./migrations/0004_student_google_sign_in.sql", import.meta.url), "utf8"));
     const statement = sqlite.prepare(
       "INSERT INTO registration_access (token_hash, cohort, role, sr_code, section) VALUES (?, ?, ?, ?, ?)",
     );
@@ -80,7 +81,10 @@ test("student edits sync by cursor and only approved professors can read all reg
 test("Google sign-in binds an approved identity to a device without exposing its token", async (t) => {
   const sqlite = new DatabaseSync(":memory:");
   try {
-    for (const migration of ["0001_registrations", "0002_registration_updates", "0003_professor_sign_in"]) {
+    for (const migration of [
+      "0001_registrations", "0002_registration_updates",
+      "0003_professor_sign_in", "0004_student_google_sign_in",
+    ]) {
       sqlite.exec(readFileSync(new URL(`./migrations/${migration}.sql`, import.meta.url), "utf8"));
     }
     sqlite.prepare("INSERT INTO approved_professors (email) VALUES (?)").run("professor@gmail.com");
@@ -91,8 +95,8 @@ test("Google sign-in binds an approved identity to a device without exposing its
       return Response.json({ keys: [jwk] });
     });
     const env = {
-      PROFESSOR_GOOGLE_CLIENT_ID: "1234-test.apps.googleusercontent.com",
-      PROFESSOR_SIGN_IN_SECRET: "test-only-sign-in-secret-not-for-deployment",
+      TAPTRACK_GOOGLE_CLIENT_ID: "1234-test.apps.googleusercontent.com",
+      TAPTRACK_GOOGLE_SIGN_IN_SECRET: "test-only-sign-in-secret-not-for-deployment",
       DB: {
         prepare(query) {
           const statement = sqlite.prepare(query);
@@ -127,7 +131,7 @@ test("Google sign-in binds an approved identity to a device without exposing its
       const part = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
       const now = Math.floor(Date.now() / 1000);
       const unsigned = `${part({ alg: "RS256", kid: jwk.kid })}.${part({
-        iss: "https://accounts.google.com", aud: env.PROFESSOR_GOOGLE_CLIENT_ID,
+        iss: "https://accounts.google.com", aud: env.TAPTRACK_GOOGLE_CLIENT_ID,
         sub: "professor-account", nonce: ticket, email: "professor@gmail.com",
         email_verified: true, iat: now, exp: now + 60, ...overrides,
       })}`;
@@ -147,7 +151,7 @@ test("Google sign-in binds an approved identity to a device without exposing its
         body,
       });
     };
-    const session = (token) => request("/professor/session", {
+    const session = (token, role = "professor") => request(`/${role}/session`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal((await session(deviceToken)).status, 401);
@@ -160,6 +164,40 @@ test("Google sign-in binds an approved identity to a device without exposing its
     assert.equal((await session(deviceToken)).status, 200);
     assert.equal((await session(challenge)).status, 401);
     assert.equal((await complete(token())).status, 403);
+
+    const studentSession = async (deviceToken, subject) => {
+      const challenge = createHash("sha256").update(deviceToken).digest("hex");
+      const start = await request("/student/device", {
+        method: "POST", headers: { "X-TapTrack-Sign-In": challenge },
+      });
+      assert.equal(start.status, 201);
+      const { ticket: studentTicket } = await start.json();
+      assert.equal((await request(`/professor/sign-in?ticket=${studentTicket}`)).status, 410);
+      assert.equal((await complete(token({
+        nonce: studentTicket, sub: subject, email: `${subject}@gmail.com`,
+      }))).status, 200);
+      assert.equal((await session(deviceToken, "student")).status, 200);
+      assert.equal((await session(deviceToken, "professor")).status, 401);
+      return deviceToken;
+    };
+    const student = await studentSession("b".repeat(64), "student-one");
+    const otherStudent = await studentSession("c".repeat(64), "student-two");
+    const row = {
+      id: "12345678-1234-1234-1234-123456789abc", sr_code: "26-101",
+      full_name: "New Student", program: "CS", section: "A", nfc_uid: "04:12:23:34",
+    };
+    const submit = (auth, row) => request("/registrations", {
+      method: "POST", headers: { Authorization: `Bearer ${auth}` }, body: JSON.stringify(row),
+    });
+    assert.equal((await request("/registrations", { headers: { Authorization: `Bearer ${student}` } })).status, 403);
+    assert.equal((await submit(student, row)).status, 201);
+    const changed = { ...row, id: "32345678-1234-1234-1234-123456789abc", full_name: "Changed" };
+    assert.equal((await submit(otherStudent, changed)).status, 409);
+    assert.equal((await submit(student, { ...changed, sr_code: "26-102", nfc_uid: "04:01:02:03" })).status, 409);
+    assert.equal((await submit(student, changed)).status, 201);
+    const feed = await request("/registrations?feed=changes", { headers: { Authorization: `Bearer ${deviceToken}` } });
+    assert.deepEqual((await feed.json()).registrations, [row, changed]);
+
     sqlite.prepare("UPDATE approved_professors SET enabled = 0").run();
     assert.equal((await session(deviceToken)).status, 401);
     assert.ok(google.mock.callCount() >= 3);

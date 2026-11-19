@@ -113,7 +113,7 @@ class StudentRegistrationFields extends StatelessWidget {
         context,
         'section',
         'Section',
-        'CS 2A, IT 2B',
+        'CS 3103, IT 1105',
         input.sections,
         maxLength: 256,
         helper: 'Separate multiple sections with commas.',

@@ -134,14 +134,14 @@ void main() {
           srCode: '24-10001',
           fullName: 'Juan Dela Cruz',
           program: 'CS',
-          section: 'Sec A, Sec B',
+          section: 'CS 3103, IT 1105',
           nfcUid: '04:01:02:03',
         );
         await repo.registerSchoolId(
           srCode: '24-10002',
           fullName: 'Maria Santos',
           program: 'CS',
-          section: 'Sec C',
+          section: 'CS 3201',
           nfcUid: '04:02:02:03',
         );
         var rosterChanges = 0;
@@ -163,7 +163,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('All sections'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Sec B').last);
+        await tester.tap(find.text('IT 1105').last);
         await tester.pumpAndSettle();
         expect(find.text('Maria Santos'), findsNothing);
         expect(

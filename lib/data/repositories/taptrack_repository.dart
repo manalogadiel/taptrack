@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:sqflite/sqflite.dart';
@@ -16,6 +17,23 @@ class TapTrackRepository {
   static final Random _random = Random();
 
   Database get _db => db.raw;
+
+  Future<Uint8List?> profilePhoto(String accountId) async {
+    final photos = await _db.query(
+      'profile_photos',
+      columns: ['image'],
+      where: 'account_id = ?',
+      whereArgs: [accountId],
+    );
+    return photos.isEmpty ? null : photos.single['image'] as Uint8List;
+  }
+
+  Future<void> saveProfilePhoto(String accountId, Uint8List image) async {
+    await _db.insert('profile_photos', {
+      'account_id': accountId,
+      'image': image,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
 
   static String normalizeUid(String rawUid) {
     final cleaned = rawUid.trim().toUpperCase();

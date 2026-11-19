@@ -8,6 +8,7 @@ import 'package:taptrack/core/utils/pin_hasher.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
 import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
+import 'package:taptrack/ui/widgets/pvc_id_card_3d.dart';
 
 void main() {
   setUpAll(() {
@@ -34,6 +35,78 @@ void main() {
     expect(find.text('Professor Mode'), findsOneWidget);
     expect(find.text('Student Mode'), findsOneWidget);
   });
+
+  for (final role in [AppRole.professor, AppRole.student]) {
+    testWidgets('${role.name} can register an ID from the scan page', (
+      tester,
+    ) async {
+      final db = await AppDatabase.openInMemory();
+      addTearDown(db.close);
+      final repo = TapTrackRepository(db);
+      final pin = PinLockService(store: InMemoryKeyValueStore());
+      final reader = MockNfcService();
+      final professor = await repo.saveProfessor(
+        name: 'Professor Santos',
+        department: 'CS',
+        pinHash: PinHasher.hashPin('1234'),
+      );
+      final student = await repo.createStudentAccount(
+        srCode: '24-10000',
+        fullName: 'Student Reyes',
+        program: 'CS',
+        section: 'A',
+      );
+      await pin.activateProfile(
+        role,
+        role == AppRole.professor ? professor.id : student.id,
+      );
+      await tester.pumpWidget(
+        TapTrackApp(repository: repo, pinLockService: pin, nfcService: reader),
+      );
+      await tester.pumpAndSettle();
+      if (role == AppRole.professor) {
+        await tester.tap(find.byTooltip('Settings'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Register ID'));
+      } else {
+        final register = find.text('Register School ID');
+        await tester.ensureVisible(register);
+        await tester.pump();
+        await tester.tap(register);
+      }
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(PvcIdCard3D), findsOneWidget);
+      reader.emitTap('04:AB:12:CD');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Student details'), findsOneWidget);
+      for (final field in {
+        'sr': '24-10000',
+        'name': 'Student Reyes',
+        'prog': 'CS',
+        'section': 'A',
+      }.entries) {
+        final input = find.byKey(Key('quick_reg_${field.key}_field'));
+        if (role == AppRole.professor) {
+          await tester.ensureVisible(input);
+          await tester.pump();
+          await tester.enterText(input, field.value);
+        } else {
+          final textField = tester.widget<TextField>(input);
+          expect(textField.controller!.text, field.value);
+        }
+      }
+      final submit = find.byKey(const Key('quick_reg_submit_btn'));
+      await tester.ensureVisible(submit);
+      await tester.pump();
+      await tester.tap(submit.hitTestable());
+      await tester.pumpAndSettle();
+      expect((await repo.findStudentById(student.id))?.nfcUid, '04:AB:12:CD');
+      expect(find.text('Card registered'), findsOneWidget);
+    });
+  }
+
   testWidgets(
     'logout preserves accounts and the professor unlocks with their own PIN',
     (tester) async {

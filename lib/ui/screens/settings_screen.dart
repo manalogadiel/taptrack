@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/core/utils/pin_hasher.dart';
@@ -6,6 +10,7 @@ import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
 import 'package:taptrack/services/sync/cloud_registration_sync_service.dart';
 import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
+import 'package:taptrack/ui/widgets/profile_avatar.dart';
 
 /// Settings for appearance, registration sync, and local accounts.
 class SettingsScreen extends StatefulWidget {
@@ -21,6 +26,9 @@ class SettingsScreen extends StatefulWidget {
     this.cloud,
     this.syncResult,
     this.onSyncChanged,
+    this.profilePhoto,
+    this.onProfilePhotoChanged,
+    this.onRegisterId,
   }) : assert((professor == null) != (student == null));
 
   final TapTrackRepository repository;
@@ -33,12 +41,59 @@ class SettingsScreen extends StatefulWidget {
   final CloudRegistrationSyncService? cloud;
   final RegistrationSyncResult? syncResult;
   final VoidCallback? onSyncChanged;
+  final Uint8List? profilePhoto;
+  final ValueChanged<Uint8List>? onProfilePhotoChanged;
+  final VoidCallback? onRegisterId;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  bool _pickingPhoto = false;
+
+  Future<void> _pickPhoto() async {
+    final accountId = widget.professor?.id ?? widget.student!.id;
+    setState(() => _pickingPhoto = true);
+    try {
+      final file = await openFile();
+      if (file == null || !mounted) return;
+      final photo = await _decodePhoto(await file.readAsBytes());
+      if (!mounted) return;
+      await widget.repository.saveProfilePhoto(accountId, photo);
+      if (mounted) widget.onProfilePhotoChanged?.call(photo);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Couldn’t open that image. Choose another file.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pickingPhoto = false);
+    }
+  }
+
+  Future<Uint8List> _decodePhoto(Uint8List bytes) async {
+    final codec = await ui.instantiateImageCodecWithSize(
+      await ui.ImmutableBuffer.fromUint8List(bytes),
+      getTargetSize: (width, height) => width >= height
+          ? ui.TargetImageSize(width: width.clamp(1, 448))
+          : ui.TargetImageSize(height: height.clamp(1, 448)),
+    );
+    ui.Image? image;
+    try {
+      image = (await codec.getNextFrame()).image;
+      final png = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (png == null) throw const FormatException('Image encoding failed');
+      return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+    } finally {
+      image?.dispose();
+      codec.dispose();
+    }
+  }
+
   Future<void> _changePin(BuildContext context) async {
     final saved = await widget.repository.findProfessorById(
       widget.professor!.id,
@@ -93,15 +148,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: tt.accent.withValues(alpha: 0.16),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(Icons.person_rounded, color: tt.accentLight),
+                ProfileAvatar(
+                  name: widget.professor?.name ?? widget.student!.fullName,
+                  photo: widget.profilePhoto,
+                  size: 48,
                 ),
+                if (widget.onProfilePhotoChanged != null)
+                  IconButton.filledTonal(
+                    tooltip: 'Upload profile photo',
+                    onPressed: _pickingPhoto ? null : _pickPhoto,
+                    icon: const Icon(Icons.add_a_photo_rounded, size: 20),
+                  ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -129,13 +186,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          Text(
-            'Appearance',
-            style: TextStyle(
-              color: tt.textSecondary,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
+          Row(
+            children: [
+              Icon(Icons.palette_rounded, size: 17, color: tt.textSecondary),
+              const SizedBox(width: 8),
+              Text('Appearance', style: Theme.of(context).textTheme.titleSmall),
+            ],
           ),
           const SizedBox(height: 8),
           Container(
@@ -180,6 +236,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             clipBehavior: Clip.antiAlias,
             child: Column(
               children: [
+                if (widget.onRegisterId != null)
+                  ListTile(
+                    leading: const Icon(Icons.badge_rounded),
+                    title: const Text('Register ID'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: widget.onRegisterId,
+                  ),
                 if (widget.professor != null)
                   ListTile(
                     leading: const Icon(Icons.pin_rounded),
@@ -209,27 +272,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   leading: const Icon(Icons.logout_rounded),
                   title: const Text('Log Out'),
                   onTap: widget.onLogout,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: tt.surfaceElevated,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.nfc_rounded, color: tt.accentLight, size: 20),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'School IDs use read-only hardware UID scanning (NfcA / MIFARE Classic on Android). Never formats or writes card sectors.',
-                    style: TextStyle(color: tt.textSecondary, fontSize: 12.5),
-                  ),
                 ),
               ],
             ),

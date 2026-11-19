@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -54,7 +55,7 @@ void main() {
 
       final migrated = await AppDatabase.openDefault(fileName: 'legacy.db');
       try {
-        expect(await migrated.raw.getVersion(), 3);
+        expect(await migrated.raw.getVersion(), 4);
         final students = await migrated.raw.query('students');
         final student = students.singleWhere((row) => row['id'] == 'student');
         final demo = students.singleWhere((row) => row['id'] == 'demo');
@@ -67,6 +68,11 @@ void main() {
           containsPair('section', ''),
         );
         expect(await migrated.raw.query('student_schedules'), isEmpty);
+        final repo = TapTrackRepository(migrated);
+        final photo = Uint8List.fromList([1, 2, 3]);
+        await repo.saveProfilePhoto('demo', photo);
+        expect(await repo.profilePhoto('demo'), photo);
+        expect(await repo.profilePhoto('student'), isNull);
       } finally {
         await migrated.close();
       }
@@ -97,6 +103,7 @@ void main() {
       program: 'CS',
       nfcUid: '04:AA:BB:CC',
     );
+    await before.raw.execute('DROP TABLE profile_photos');
     await before.raw.setVersion(2);
     await before.close();
 
@@ -105,7 +112,7 @@ void main() {
       final students = await TapTrackRepository(after)
           .listStudents(localAccountsOnly: true);
       expect(students.single.id, demo.id);
-      expect(await after.raw.getVersion(), 3);
+      expect(await after.raw.getVersion(), 4);
     } finally {
       await after.close();
     }

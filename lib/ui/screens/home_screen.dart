@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/ui/screens/course_folder_screen.dart';
+import 'package:taptrack/ui/widgets/profile_avatar.dart';
 
 /// Home dashboard with borderless Course Folders bento cards and multi-row overview.
 class HomeScreen extends StatefulWidget {
@@ -13,6 +16,7 @@ class HomeScreen extends StatefulWidget {
     required this.onCoursesChanged,
     required this.onStartAttendance,
     this.todayClock,
+    this.profilePhoto,
   });
 
   final TapTrackRepository repository;
@@ -20,6 +24,7 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback onCoursesChanged;
   final Future<void> Function(Course course) onStartAttendance;
   final DateTime Function()? todayClock;
+  final Uint8List? profilePhoto;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -119,10 +124,6 @@ class _HomeScreenState extends State<HomeScreen> {
               )
               .toList();
 
-    final profInitial = widget.professor.name.trim().isNotEmpty
-        ? widget.professor.name.trim()[0].toUpperCase()
-        : 'P';
-
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: _loadData,
@@ -131,38 +132,24 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'TapTrack',
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.professor.name,
-                        style: TextStyle(color: tt.textSecondary, fontSize: 13),
-                      ),
-                    ],
-                  ),
+                ProfileAvatar(
+                  name: widget.professor.name,
+                  photo: widget.profilePhoto,
                 ),
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: tt.surfaceElevated,
-                    shape: BoxShape.circle,
-                  ),
-                  alignment: Alignment.center,
+                const SizedBox(width: 11),
+                Expanded(
                   child: Text(
-                    profInitial,
-                    style: const TextStyle(
+                    widget.professor.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w700,
-                      fontSize: 15,
+                      letterSpacing: -.35,
                     ),
                   ),
                 ),
+                const SizedBox(width: 12),
+                const _TapTrackMark(),
               ],
             ),
             const SizedBox(height: 18),
@@ -229,25 +216,33 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Center(child: CircularProgressIndicator()),
               )
             else
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: visibleFolders.length + 1,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 12,
-                  childAspectRatio: 1.28,
-                ),
-                itemBuilder: (context, index) {
-                  if (index == visibleFolders.length) {
-                    return _AddCourseTile(onTap: _openCreateCourseSheet);
-                  }
-                  final summary = visibleFolders[index];
-                  return _CourseFolderCard(
-                    summary: summary,
-                    isDark: isDark,
-                    onTap: () => _openCourseFolder(summary.course),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context);
+                  final minHeight = 74 + textScale.scale(36);
+                  final tileHeight = ((constraints.maxWidth - 12) / 2 / 1.28)
+                      .clamp(minHeight, minHeight + 78);
+                  return GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: visibleFolders.length + 1,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                      mainAxisExtent: tileHeight,
+                    ),
+                    itemBuilder: (context, index) {
+                      if (index == visibleFolders.length) {
+                        return _AddCourseTile(onTap: _openCreateCourseSheet);
+                      }
+                      final summary = visibleFolders[index];
+                      return _CourseFolderCard(
+                        summary: summary,
+                        isDark: isDark,
+                        onTap: () => _openCourseFolder(summary.course),
+                      );
+                    },
                   );
                 },
               ),
@@ -404,9 +399,8 @@ class _AddCourseTile extends StatelessWidget {
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(15),
-        decoration: BoxDecoration(
-          color: tt.surfaceElevated,
-          borderRadius: BorderRadius.circular(24),
+        decoration: FolderColorToken.mint.folderDecoration(
+          isDark: Theme.of(context).brightness == Brightness.dark,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -469,6 +463,41 @@ class _AddCourseTile extends StatelessWidget {
   }
 }
 
+class _TapTrackMark extends StatelessWidget {
+  const _TapTrackMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.tt;
+    return Semantics(
+      label: 'TapTrack',
+      image: true,
+      child: ExcludeSemantics(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.contactless_rounded,
+              color: colors.textPrimary,
+              size: 21,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              'TapTrack',
+              style: TextStyle(
+                color: colors.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -.45,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _OverviewSubjectCard extends StatelessWidget {
   const _OverviewSubjectCard({required this.row});
 
@@ -478,24 +507,28 @@ class _OverviewSubjectCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.fromLTRB(17, 15, 17, 14),
       decoration: BoxDecoration(
         color: tt.surfaceElevated,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(29),
       ),
       child: Column(
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '${row.courseCode} • ${row.section}',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.2,
+              Expanded(
+                child: Text(
+                  row.section.isEmpty
+                      ? row.courseCode
+                      : '${row.courseCode}  ${row.section}',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                  ),
                 ),
               ),
+              const SizedBox(width: 10),
               Text(
                 row.startTimeLabel,
                 style: TextStyle(
@@ -506,22 +539,23 @@ class _OverviewSubjectCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 11),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _MetricColumn(
-                dotColor: tt.present,
-                label: 'Present',
+              _OverviewMetric(
+                status: _OverviewStatus.present,
+                color: tt.present,
                 count: row.presentCount,
               ),
-              _MetricColumn(
-                dotColor: tt.late,
-                label: 'Late',
+              _OverviewMetric(
+                status: _OverviewStatus.late,
+                color: tt.late,
                 count: row.lateCount,
               ),
-              _MetricColumn(
-                dotColor: tt.absent,
-                label: 'Absent',
+              _OverviewMetric(
+                status: _OverviewStatus.absent,
+                color: tt.absent,
                 count: row.absentCount,
               ),
             ],
@@ -532,51 +566,111 @@ class _OverviewSubjectCard extends StatelessWidget {
   }
 }
 
-class _MetricColumn extends StatelessWidget {
-  const _MetricColumn({
-    required this.dotColor,
-    required this.label,
+enum _OverviewStatus { present, late, absent }
+
+class _OverviewMetric extends StatelessWidget {
+  const _OverviewMetric({
+    required this.status,
+    required this.color,
     required this.count,
   });
 
-  final Color dotColor;
-  final String label;
+  final _OverviewStatus status;
+  final Color color;
   final int count;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final label = switch (status) {
+      _OverviewStatus.present => 'Present',
+      _OverviewStatus.late => 'Late',
+      _OverviewStatus.absent => 'Absent',
+    };
     return Expanded(
-      child: Row(
+      child: Wrap(
+        spacing: 5,
+        runSpacing: 3,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: tt.textSecondary,
+          ExcludeSemantics(
+            child: SizedBox.square(
+              dimension: 22,
+              child: CustomPaint(painter: _AttendanceGlyph(status, color)),
             ),
           ),
-          const SizedBox(width: 6),
-          Text(
-            '$count',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: tt.textPrimary,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                '$count',
+                style: TextStyle(
+                  color: tt.textPrimary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+}
+
+class _AttendanceGlyph extends CustomPainter {
+  const _AttendanceGlyph(this.status, this.color);
+
+  final _OverviewStatus status;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(7)),
+      Paint()..color = color.withValues(alpha: .13),
+    );
+    final pen = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.65
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    switch (status) {
+      case _OverviewStatus.present:
+        canvas.drawPath(
+          Path()
+            ..moveTo(6.5, 11)
+            ..lineTo(9.5, 14)
+            ..lineTo(15.5, 8),
+          pen,
+        );
+      case _OverviewStatus.late:
+        canvas.drawCircle(const Offset(11, 11), 5.6, pen);
+        canvas.drawPath(
+          Path()
+            ..moveTo(11, 8)
+            ..lineTo(11, 11)
+            ..lineTo(13, 12),
+          pen,
+        );
+      case _OverviewStatus.absent:
+        canvas.drawLine(const Offset(8, 8), const Offset(14, 14), pen);
+        canvas.drawLine(const Offset(14, 8), const Offset(8, 14), pen);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AttendanceGlyph oldDelegate) =>
+      status != oldDelegate.status || color != oldDelegate.color;
 }
 
 class _CreateCourseSheet extends StatefulWidget {

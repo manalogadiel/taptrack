@@ -108,8 +108,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Course Folders'), findsNWidgets(2));
-        expect(find.text('CS 3103 • Sec A'), findsNWidgets(2));
-        expect(find.text('IT 2201 • Sec B'), findsNWidgets(2));
+        expect(find.text('CS 3103 • Sec A'), findsOneWidget);
+        expect(find.text('CS 3103  Sec A'), findsOneWidget);
+        expect(find.text('IT 2201 • Sec B'), findsOneWidget);
+        expect(find.text('IT 2201  Sec B'), findsOneWidget);
         expect(find.text('Add New'), findsOneWidget);
         expect(find.text("Today's Overview"), findsOneWidget);
         expect(find.text('Present'), findsNWidgets(2));

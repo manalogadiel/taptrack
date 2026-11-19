@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/data/db/app_database.dart';
 import 'package:taptrack/data/models/models.dart';
@@ -20,6 +21,7 @@ import 'package:taptrack/ui/widgets/register_student.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final database = await AppDatabase.openDefault();
   final repository = TapTrackRepository(database);
   runApp(
@@ -57,6 +59,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
   bool _loading = true;
   Professor? _professor;
   Student? _student;
+  Uint8List? _profilePhoto;
   bool _studentSettings = false;
   bool _scannerOpen = false;
   bool _syncing = false;
@@ -114,10 +117,15 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
         ? await widget.repository.findStudentById(id)
         : null;
     if (student != null) await widget.repository.markStudentAccount(student.id);
+    final profileId = professor?.id ?? student?.id;
+    final photo = profileId == null
+        ? null
+        : await widget.repository.profilePhoto(profileId);
     if (!mounted) return;
     setState(() {
       _professor = professor;
       _student = student;
+      _profilePhoto = photo;
       _loading = false;
     });
     _syncTimer?.cancel();
@@ -140,6 +148,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
     setState(() {
       _professor = null;
       _student = null;
+      _profilePhoto = null;
       _studentSettings = false;
       _syncResult = null;
     });
@@ -237,7 +246,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
 
   void _scheduleChanged() => unawaited(_publishWidget());
 
-  Widget _settings() => SettingsScreen(
+  Widget _settings(BuildContext context) => SettingsScreen(
     repository: widget.repository,
     pinLockService: widget.pinLockService,
     professor: _professor,
@@ -248,9 +257,12 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
     cloud: widget.cloud,
     syncResult: _syncResult,
     onSyncChanged: _syncRegistrations,
+    profilePhoto: _profilePhoto,
+    onProfilePhotoChanged: (photo) => setState(() => _profilePhoto = photo),
+    onRegisterId: () => _registerCard(context, _student),
   );
 
-  Future<void> _registerCard(BuildContext context, Student student) async {
+  Future<void> _registerCard(BuildContext context, Student? student) async {
     final saved = await registerStudent(
       context,
       repository: widget.repository,
@@ -272,11 +284,12 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
             icon: const Icon(Icons.arrow_back_rounded),
           ),
         ),
-        body: _settings(),
+        body: _settings(context),
       );
     }
     return StudentDigitalIdScreen(
       student: student,
+      profilePhoto: _profilePhoto,
       onSettings: () => setState(() => _studentSettings = true),
       onRegister: () => _registerCard(context, student),
     );
@@ -290,6 +303,23 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
     theme: AppTheme.light(),
     darkTheme: AppTheme.dark(),
     themeMode: _themeMode,
+    builder: (context, child) {
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      final icons = dark ? Brightness.light : Brightness.dark;
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          systemStatusBarContrastEnforced: false,
+          statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+          statusBarIconBrightness: icons,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarDividerColor: Colors.transparent,
+          systemNavigationBarIconBrightness: icons,
+          systemNavigationBarContrastEnforced: false,
+        ),
+        child: ColoredBox(color: context.tt.canvas, child: child!),
+      );
+    },
     home: Builder(
       builder: (context) {
         if (_loading) {
@@ -311,6 +341,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
             homeTabBuilder: (_, refresh, launch) => HomeScreen(
               repository: widget.repository,
               professor: professor,
+              profilePhoto: _profilePhoto,
               onCoursesChanged: () {
                 refresh();
                 _scheduleChanged();
@@ -326,7 +357,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
               },
               onStartAttendance: launch,
             ),
-            settingsTabBuilder: (_, _) => _settings(),
+            settingsTabBuilder: (context, _) => _settings(context),
           );
         }
         return OnboardingScreen(

@@ -171,9 +171,12 @@ extension FolderColorStyle on FolderColorToken {
 
   BoxDecoration folderDecoration({required bool isDark}) {
     final (start, end) = switch (this) {
-      FolderColorToken.cobalt => (const Color(0xFFFF814D), ember),
-      FolderColorToken.coral => (const Color(0xFFD0D9FF), periwinkle),
-      FolderColorToken.indigo => (periwinkle, const Color(0xFF849DE6)),
+      FolderColorToken.cobalt => (const Color(0xFFFFA067), ember),
+      FolderColorToken.coral => (const Color(0xFFE4DFFF), periwinkle),
+      FolderColorToken.indigo => (
+        const Color(0xFFCAD9FF),
+        const Color(0xFF8299E5),
+      ),
       FolderColorToken.mint when isDark => (
         const Color(0xFF344641),
         TapTrackColors.dark.surfaceElevated,

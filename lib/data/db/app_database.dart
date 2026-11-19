@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase._(this.raw);
 
   final Database raw;
-  static const _schemaVersion = 3;
+  static const _schemaVersion = 4;
 
   static Future<AppDatabase> openInMemory() async {
     final db = await databaseFactory.openDatabase(
@@ -68,7 +68,15 @@ class AppDatabase {
           AND NOT EXISTS (SELECT 1 FROM attendance_logs a WHERE a.student_id = students.id)
       ''');
     }
+    if (from < 4) await _createProfilePhotos(db);
   }
+
+  static Future<void> _createProfilePhotos(Database db) => db.execute('''
+    CREATE TABLE profile_photos (
+      account_id TEXT PRIMARY KEY,
+      image BLOB NOT NULL
+    )
+  ''');
 
   static Future<void> _createStudentSchedules(Database db) => db.execute('''
     CREATE TABLE student_schedules (
@@ -213,6 +221,7 @@ class AppDatabase {
     ''');
 
     await _createStudentSchedules(db);
+    await _createProfilePhotos(db);
     await db.execute('CREATE INDEX idx_students_nfc_uid ON students(nfc_uid)');
     await db.execute(
       'CREATE INDEX idx_schedules_day ON schedules(day_of_week)',

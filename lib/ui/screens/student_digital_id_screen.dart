@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/services/qr/qr_token_codec.dart';
+import 'package:taptrack/ui/widgets/profile_avatar.dart';
 
 /// Displays a student's offline HMAC-rotating Digital ID QR code.
 class StudentDigitalIdScreen extends StatefulWidget {
@@ -14,12 +16,14 @@ class StudentDigitalIdScreen extends StatefulWidget {
     required this.onSettings,
     this.onRegister,
     this.clock,
+    this.profilePhoto,
   });
 
   final Student student;
   final VoidCallback onSettings;
   final VoidCallback? onRegister;
   final DateTime Function()? clock;
+  final Uint8List? profilePhoto;
 
   @override
   State<StudentDigitalIdScreen> createState() => _StudentDigitalIdScreenState();
@@ -110,6 +114,13 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
                 ),
                 child: Column(
                   children: [
+                    if (widget.profilePhoto != null) ...[
+                      ProfileAvatar(
+                        name: widget.student.fullName,
+                        photo: widget.profilePhoto,
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     Text(
                       widget.student.fullName,
                       textAlign: TextAlign.center,
@@ -168,7 +179,7 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
                   label: Text(
                     widget.student.nfcUid == null
                         ? 'Register School ID'
-                        : 'School ID Linked',
+                        : 'Manage School ID',
                   ),
                 ),
               ],

@@ -8,14 +8,12 @@ Future<Student?> registerStudent(
   BuildContext context, {
   required TapTrackRepository repository,
   required NfcScannerService reader,
-  Course? course,
   Student? account,
 }) async {
-  final data = await QuickRegisterSheet.show(
+  final data = await QuickRegisterSheet.open(
     context,
     reader: reader,
     student: account,
-    section: course?.section,
   );
   if (data == null || !context.mounted) return null;
   try {
@@ -25,7 +23,6 @@ Future<Student?> registerStudent(
       program: data.program,
       section: data.section,
       nfcUid: data.nfcUid,
-      courseId: course?.id,
       localAccountId: account?.id,
     );
     if (context.mounted) {

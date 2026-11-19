@@ -1,0 +1,50 @@
+# Registration sync
+
+TapTrack syncs registrations while the app is open and on resume. Every profile
+configures its own HTTPS endpoint and access token in **Settings > Registration
+Sync**. Student devices queue NFC registrations in SQLite and send them after
+reconnecting. Professor devices download new registrations for their assigned
+cohort and keep the roster available offline. Courses, schedules, and attendance
+history stay on-device.
+
+## Deploy the reference backend
+
+The included Cloudflare Worker uses D1 for storage. Create a D1 database, copy
+`wrangler.example.toml` to a local Wrangler config, and set its database ID. From
+this directory, apply the migration and deploy with Wrangler.
+
+```sh
+npx wrangler d1 migrations apply DB --remote --config wrangler.local.toml
+npx wrangler deploy --config wrangler.local.toml
+```
+
+Follow the [Cloudflare D1 setup guide](https://developers.cloudflare.com/d1/get-started/)
+for account setup and database creation. The app endpoint is the deployed Worker
+URL with `/registrations` appended.
+
+## Issue access
+
+Generate one random 32-byte hex token per account. Give the raw token to its
+owner and store only its lowercase SHA-256 hash in `registration_access`.
+Assign each professor to the cohort they manage. A student requires a matching
+cohort, SR code, and section. For example, insert the following with your actual
+token hashes.
+
+```sql
+INSERT INTO registration_access (token_hash, cohort, role)
+VALUES ('PROFESSOR_TOKEN_HASH', '2026-CS', 'professor');
+
+INSERT INTO registration_access (token_hash, cohort, role, sr_code, section)
+VALUES ('STUDENT_TOKEN_HASH', '2026-CS', 'student', '24-10001', 'CS-3101');
+```
+
+A professor token reads one cohort. A student token submits for its assigned SR
+code and section. Set `revoked = 1` to revoke a token. The server preserves the
+first accepted card binding and returns a conflict for another UID. Review
+conflicts with the student before changing a verified binding.
+
+Use synthetic registrations when validating a new deployment. A real
+registration sends the student's SR code, name, program, section, and card UID
+to the configured endpoint.
+
+Run the backend contract test locally with `node --test cloud/registration-worker.test.mjs` from the repository root (Node.js 24).

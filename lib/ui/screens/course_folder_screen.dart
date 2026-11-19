@@ -1,13 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:printing/printing.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
-import 'package:taptrack/services/pdf/attendance_pdf_service.dart';
+import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
+import 'package:taptrack/ui/screens/pdf_viewer_screen.dart';
+import 'package:taptrack/ui/widgets/register_student.dart';
+import 'package:taptrack/ui/widgets/sliding_selector.dart';
 
 /// Course detail folder showing past Attendance Sessions and enrolled Students.
 class CourseFolderScreen extends StatefulWidget {
@@ -17,11 +15,13 @@ class CourseFolderScreen extends StatefulWidget {
     required this.professor,
     required this.course,
     required this.onStartAttendance,
+    this.nfcService,
   });
 
   final TapTrackRepository repository;
   final Professor professor;
   final Course course;
+  final NfcScannerService? nfcService;
   final Future<void> Function(Course course) onStartAttendance;
 
   @override
@@ -55,47 +55,49 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
     });
   }
 
-  Future<Uint8List?> _loadLogo() async {
-    try {
-      final data = await rootBundle.load('assets/images/bsu_logo.jpg');
-      return data.buffer.asUint8List();
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> _previewSessionPdf(SessionRecord session) async {
-    final logs = await widget.repository.listSessionLogs(session.id);
-    final logo = await _loadLogo();
-    final bytes = await AttendancePdfService.buildAttendancePdfBytes(
-      course: widget.course,
-      professor: widget.professor,
-      session: session,
-      logs: logs,
-      logoBytes: logo,
-    );
-    await Printing.layoutPdf(onLayout: (_) async => bytes);
-  }
-
-  Future<void> _shareSessionPdf(SessionRecord session) async {
-    var path = session.pdfPath;
-    if (path == null || !await File(path).exists()) {
-      final logs = await widget.repository.listSessionLogs(session.id);
-      final logo = await _loadLogo();
-      path = await AttendancePdfService.saveSessionPdf(
-        course: widget.course,
-        professor: widget.professor,
-        session: session,
-        logs: logs,
-        logoBytes: logo,
+  Future<void> _previewSessionPdf(SessionRecord session) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PdfViewerScreen(
+            repository: widget.repository,
+            professor: widget.professor,
+            course: widget.course,
+            session: session,
+          ),
+        ),
       );
-    }
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(path)],
-        text: '${widget.course.displayLabel} Attendance Sheet',
-      ),
+
+  Future<void> _registerStudent() async {
+    final student = await registerStudent(
+      context,
+      repository: widget.repository,
+      reader: widget.nfcService!,
+      course: widget.course,
     );
+    if (student != null && mounted) await _loadFolder();
+  }
+
+  Future<void> _selectStudents() async {
+    final enrolled = _students.map((student) => student.id).toSet();
+    final students = (await widget.repository.listStudents())
+        .where((student) => !enrolled.contains(student.id))
+        .toList();
+    if (!mounted) return;
+    final selected = await showModalBottomSheet<Set<String>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _StudentPicker(students: students),
+    );
+    if (selected == null || !mounted) return;
+    try {
+      await widget.repository.enrollStudents(widget.course.id, selected);
+      await _loadFolder();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Enrollment failed')));
+      }
+    }
   }
 
   @override
@@ -111,7 +113,10 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
               Row(
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+                    icon: const Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      size: 20,
+                    ),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   const SizedBox(width: 4),
@@ -125,7 +130,10 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                         ),
                         Text(
                           widget.course.title,
-                          style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                          style: TextStyle(
+                            color: tt.textSecondary,
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ),
@@ -175,27 +183,28 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: tt.surfaceElevated,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
+              SlidingSelector(
+                labels: const ['Sessions', 'Students'],
+                index: _segment,
+                onSelect: (index) => setState(() => _segment = index),
+              ),
+              if (_segment == 1)
+                Wrap(
+                  spacing: 8,
                   children: [
-                    _SegmentButton(
-                      label: 'Sessions',
-                      selected: _segment == 0,
-                      onTap: () => setState(() => _segment = 0),
-                    ),
-                    _SegmentButton(
-                      label: 'Students',
-                      selected: _segment == 1,
-                      onTap: () => setState(() => _segment = 1),
+                    if (widget.nfcService != null)
+                      TextButton.icon(
+                        onPressed: _registerStudent,
+                        icon: const Icon(Icons.nfc_rounded),
+                        label: const Text('Register Student'),
+                      ),
+                    TextButton.icon(
+                      onPressed: _loading ? null : _selectStudents,
+                      icon: const Icon(Icons.group_add_outlined),
+                      label: const Text('Select Students'),
                     ),
                   ],
                 ),
-              ),
               const SizedBox(height: 14),
               Expanded(
                 child: _loading
@@ -214,10 +223,7 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
   Widget _buildSessionsList(TapTrackColors tt) {
     if (_sessions.isEmpty) {
       return Center(
-        child: Text(
-          'No recorded attendance sessions yet.',
-          style: TextStyle(color: tt.textSecondary),
-        ),
+        child: Text('No sessions', style: TextStyle(color: tt.textSecondary)),
       );
     }
     return ListView.separated(
@@ -249,7 +255,7 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      s.isOpen ? 'Active Session' : 'PDF Saved',
+                      s.isOpen ? 'Active' : 'Finalized',
                       style: TextStyle(
                         color: s.isOpen ? tt.present : tt.textSecondary,
                         fontSize: 12,
@@ -258,16 +264,12 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: 'Preview PDF',
-                icon: const Icon(Icons.picture_as_pdf_rounded, size: 20),
-                onPressed: () => _previewSessionPdf(s),
-              ),
-              IconButton(
-                tooltip: 'Share PDF',
-                icon: const Icon(Icons.ios_share_rounded, size: 20),
-                onPressed: () => _shareSessionPdf(s),
-              ),
+              if (!s.isOpen)
+                IconButton(
+                  tooltip: 'View PDF',
+                  icon: const Icon(Icons.picture_as_pdf_outlined, size: 20),
+                  onPressed: () => _previewSessionPdf(s),
+                ),
             ],
           ),
         );
@@ -279,7 +281,7 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
     if (_students.isEmpty) {
       return Center(
         child: Text(
-          'Students appear here automatically when they check in.',
+          'No students',
           textAlign: TextAlign.center,
           style: TextStyle(color: tt.textSecondary),
         ),
@@ -311,7 +313,7 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${student.srCode} • ${student.program}',
+                      '${student.srCode} • ${student.section.isEmpty ? student.program : student.section}',
                       style: TextStyle(color: tt.textSecondary, fontSize: 12),
                     ),
                   ],
@@ -333,37 +335,100 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
   }
 }
 
-class _SegmentButton extends StatelessWidget {
-  const _SegmentButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
+class _StudentPicker extends StatefulWidget {
+  const _StudentPicker({required this.students});
+  final List<Student> students;
 
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
+  @override
+  State<_StudentPicker> createState() => _StudentPickerState();
+}
+
+class _StudentPickerState extends State<_StudentPicker> {
+  final _picked = <String>{};
+  String? _section;
 
   @override
   Widget build(BuildContext context) {
-    final tt = context.tt;
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 38,
-          decoration: BoxDecoration(
-            color: selected ? tt.surfaceHighest : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: selected ? tt.textPrimary : tt.textSecondary,
-              fontSize: 13,
-            ),
+    final sections =
+        widget.students
+            .map((student) => student.section)
+            .where((section) => section.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
+    final visible = widget.students
+        .where((student) => _section == null || student.section == _section)
+        .toList();
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * .72,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Select Students',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: '',
+                decoration: const InputDecoration(labelText: 'Section'),
+                items: [
+                  const DropdownMenuItem(
+                    value: '',
+                    child: Text('All Sections'),
+                  ),
+                  for (final section in sections)
+                    DropdownMenuItem(value: section, child: Text(section)),
+                ],
+                onChanged: (value) =>
+                    setState(() => _section = value == '' ? null : value),
+              ),
+              if (_section != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => setState(
+                      () =>
+                          _picked.addAll(visible.map((student) => student.id)),
+                    ),
+                    child: const Text('Select Section'),
+                  ),
+                ),
+              Expanded(
+                child: visible.isEmpty
+                    ? const Center(child: Text('No students'))
+                    : ListView.builder(
+                        itemCount: visible.length,
+                        itemBuilder: (context, index) {
+                          final student = visible[index];
+                          return CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(student.fullName),
+                            subtitle: Text(
+                              '${student.srCode}  ${student.section}',
+                            ),
+                            value: _picked.contains(student.id),
+                            onChanged: (selected) => setState(() {
+                              if (selected == true) {
+                                _picked.add(student.id);
+                              } else {
+                                _picked.remove(student.id);
+                              }
+                            }),
+                          );
+                        },
+                      ),
+              ),
+              FilledButton(
+                onPressed: _picked.isEmpty
+                    ? null
+                    : () => Navigator.of(context).pop(_picked),
+                child: Text('Enroll (${_picked.length})'),
+              ),
+            ],
           ),
         ),
       ),

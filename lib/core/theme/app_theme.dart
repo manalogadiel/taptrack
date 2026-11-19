@@ -41,23 +41,29 @@ class TapTrackColors extends ThemeExtension<TapTrackColors> {
   final Color primaryActionBg;
   final Color primaryActionFg;
 
+  LinearGradient get cardSheen => LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color.lerp(surfaceElevated, textPrimary, .045)!, surfaceElevated],
+  );
+
   static const dark = TapTrackColors(
-    canvas: Color(0xFF090A0D),
-    surface: Color(0xFF111218),
-    surfaceElevated: Color(0xFF171922),
-    surfaceHighest: Color(0xFF1C1F2B),
+    canvas: Color(0xFF06070B),
+    surface: Color(0xFF0D1017),
+    surfaceElevated: Color(0xFF131824),
+    surfaceHighest: Color(0xFF1A2030),
     dockSurface: Color(0xE0141720),
     accent: Color(0xFF3B82F6),
     accentLight: Color(0xFF60A5FA),
     accentDeep: Color(0xFF1D4ED8),
     textPrimary: Color(0xFFF8FAFC),
     textSecondary: Color(0xFF94A3B8),
-    textMuted: Color(0xFF64748B),
+    textMuted: Color(0xFF8A9BB3),
     present: Color(0xFF22C55E),
     late: Color(0xFFF59E0B),
     absent: Color(0xFFEF4444),
     primaryActionBg: Color(0xFFFFFFFF),
-    primaryActionFg: Color(0xFF090A0D),
+    primaryActionFg: Color(0xFF06070B),
   );
 
   static const light = TapTrackColors(
@@ -119,7 +125,10 @@ class TapTrackColors extends ThemeExtension<TapTrackColors> {
   }
 
   @override
-  TapTrackColors lerp(covariant ThemeExtension<TapTrackColors>? other, double t) {
+  TapTrackColors lerp(
+    covariant ThemeExtension<TapTrackColors>? other,
+    double t,
+  ) {
     if (other is! TapTrackColors) return this;
     return TapTrackColors(
       canvas: Color.lerp(canvas, other.canvas, t)!,
@@ -171,11 +180,7 @@ extension FolderColorStyle on FolderColorToken {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF60A5FA),
-            Color(0xFF3B82F6),
-            Color(0xFF1D4ED8),
-          ],
+          colors: [Color(0xFF60A5FA), Color(0xFF3B82F6), Color(0xFF1D4ED8)],
         ),
         boxShadow: [
           BoxShadow(
@@ -255,9 +260,9 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide.none,
+          borderSide: BorderSide(color: tokens.accent, width: 1.25),
         ),
-        hintStyle: const TextStyle(color: Color(0xFF64748B)),
+        hintStyle: TextStyle(color: tokens.textMuted, fontSize: 16),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: tokens.surface,
@@ -308,9 +313,9 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide.none,
+          borderSide: BorderSide(color: tokens.accent, width: 1.25),
         ),
-        hintStyle: const TextStyle(color: Color(0xFF64748B)),
+        hintStyle: TextStyle(color: tokens.textMuted, fontSize: 16),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: tokens.surface,

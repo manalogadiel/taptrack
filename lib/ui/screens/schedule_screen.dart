@@ -3,21 +3,25 @@ import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/schedule/schediel_import_parser.dart';
+import 'package:taptrack/ui/widgets/schedule_week_grid.dart';
+import 'package:taptrack/ui/widgets/sliding_selector.dart';
 
 /// Weekly timetable view ("Mini-Schediel") with offline Schediel import.
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({
     super.key,
     required this.repository,
-    required this.professor,
-    required this.onStartAttendance,
+    this.professor,
+    this.student,
+    this.onStartAttendance,
     this.onScheduleChanged,
     this.clock,
-  });
+  }) : assert((professor == null) != (student == null));
 
   final TapTrackRepository repository;
-  final Professor professor;
-  final Future<void> Function(Course course) onStartAttendance;
+  final Professor? professor;
+  final Student? student;
+  final Future<void> Function(Course course)? onStartAttendance;
   final VoidCallback? onScheduleChanged;
   final DateTime Function()? clock;
 
@@ -26,7 +30,6 @@ class ScheduleScreen extends StatefulWidget {
 }
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
-  static const _dayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   static const _dayFullNames = [
     'Monday',
     'Tuesday',
@@ -39,7 +42,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   late int _selectedDay;
   bool _loading = true;
-  List<ScheduleItem> _dayItems = const [];
+  List<ScheduleItem> _weekItems = const [];
+  bool _showWeek = false;
+  List<ScheduleItem> get _dayItems =>
+      _weekItems.where((item) => item.dayOfWeek == _selectedDay).toList();
+
   List<Course> _courses = const [];
 
   @override
@@ -50,25 +57,36 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   Future<void> _loadDay() async {
-    final items = await widget.repository.listSchedulesForDay(
-      widget.professor.id,
-      _selectedDay,
-    );
-    final courses = await widget.repository.listCoursesByProfessor(
-      widget.professor.id,
-    );
+    final professor = widget.professor;
+    final items = professor == null
+        ? await widget.repository.listStudentSchedules(widget.student!.id)
+        : await widget.repository.listAllSchedules(professor.id);
+    final courses = professor == null
+        ? const <Course>[]
+        : await widget.repository.listCoursesByProfessor(professor.id);
     if (!mounted) return;
     setState(() {
-      _dayItems = items;
+      _weekItems = items;
       _courses = courses;
       _loading = false;
     });
   }
 
   Future<void> _launchForSchedule(ScheduleItem item) async {
+    final launch = widget.onStartAttendance;
+    if (launch == null) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(item.courseTitle ?? item.courseCode ?? 'Class'),
+          content: Text('${item.startTime} - ${item.endTime}  ${item.room}'),
+        ),
+      );
+      return;
+    }
     final course = await widget.repository.findCourseById(item.courseId);
     if (course == null || !mounted) return;
-    await widget.onStartAttendance(course);
+    await launch(course);
     await _loadDay();
   }
 
@@ -77,8 +95,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       context: context,
       isScrollControlled: true,
       builder: (ctx) => _ImportSchedielSheet(
-        repository: widget.repository,
-        professorId: widget.professor.id,
+        onImport: (items) => widget.professor == null
+            ? widget.repository.importStudentSchedules(
+                widget.student!.id,
+                items,
+              )
+            : widget.repository.importSchedielItems(
+                widget.professor!.id,
+                items,
+              ),
       ),
     );
 
@@ -87,9 +112,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       widget.onScheduleChanged?.call();
       if (mounted && result.skipped > 0) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Imported classes (${result.skipped} entries skipped).'),
-          ),
+          SnackBar(content: Text('${result.skipped} rows skipped')),
         );
       }
     }
@@ -97,9 +120,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   Future<void> _openManualAddSheet() async {
     if (_courses.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add a course folder from Home first.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('No course folders')));
       return;
     }
 
@@ -152,54 +174,26 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 label: '+ Import',
                 onTap: _openImportSheet,
               ),
-              const SizedBox(width: 8),
-              _HeaderActionChip(
-                key: const Key('add_schedule_btn'),
-                label: '+ Add',
-                onTap: _openManualAddSheet,
-              ),
+              if (widget.professor != null) ...[
+                const SizedBox(width: 8),
+                _HeaderActionChip(
+                  key: const Key('add_schedule_btn'),
+                  label: '+ Add',
+                  onTap: _openManualAddSheet,
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: tt.surfaceElevated,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              children: List.generate(7, (idx) {
-                final day = idx + 1;
-                final selected = _selectedDay == day;
-                return Expanded(
-                  child: GestureDetector(
-                    onTap: () {
-                      setState(() => _selectedDay = day);
-                      _loadDay();
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: selected ? tt.accent : Colors.transparent,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        _dayLabels[idx],
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: selected ? Colors.white : tt.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
-            ),
+          SlidingSelector(
+            labels: const ['Today', 'Week'],
+            index: _showWeek ? 1 : 0,
+            onSelect: (index) => setState(() {
+              _showWeek = index == 1;
+              if (!_showWeek) {
+                _selectedDay = (widget.clock ?? DateTime.now)().weekday;
+              }
+            }),
           ),
           const SizedBox(height: 20),
           if (_loading)
@@ -207,32 +201,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               padding: EdgeInsets.symmetric(vertical: 32),
               child: Center(child: CircularProgressIndicator()),
             )
+          else if (_showWeek)
+            ScheduleWeekGrid(
+              items: _weekItems,
+              today: (widget.clock ?? DateTime.now)().weekday,
+              onSelect: _launchForSchedule,
+            )
           else if (_dayItems.isEmpty)
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: tt.surfaceElevated,
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'No classes on this day',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Tap + Import to load from Schediel or + Add to schedule a class slot.',
-                    style: TextStyle(color: tt.textSecondary, fontSize: 13),
-                  ),
-                ],
-              ),
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('No classes'),
             )
           else ...[
             _NextClassCard(
               item: _dayItems.first,
-              onStartTap: () => _launchForSchedule(_dayItems.first),
+              onStartTap: widget.professor == null
+                  ? null
+                  : () => _launchForSchedule(_dayItems.first),
             ),
             const SizedBox(height: 16),
             if (_dayItems.length > 1) ...[
@@ -299,13 +284,14 @@ class _NextClassCard extends StatelessWidget {
   const _NextClassCard({required this.item, required this.onStartTap});
 
   final ScheduleItem item;
-  final VoidCallback onStartTap;
+  final VoidCallback? onStartTap;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final header = '${item.courseCode ?? 'Course'} • ${item.courseSection ?? ''}';
+    final header =
+        '${item.courseCode ?? 'Course'} • ${item.courseSection ?? ''}';
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -467,15 +453,10 @@ class _ScheduleSlotTile extends StatelessWidget {
   }
 }
 
-
 class _ImportSchedielSheet extends StatefulWidget {
-  const _ImportSchedielSheet({
-    required this.repository,
-    required this.professorId,
-  });
+  const _ImportSchedielSheet({required this.onImport});
 
-  final TapTrackRepository repository;
-  final String professorId;
+  final Future<int> Function(List<SchedielDraft>) onImport;
 
   @override
   State<_ImportSchedielSheet> createState() => _ImportSchedielSheetState();
@@ -483,6 +464,8 @@ class _ImportSchedielSheet extends StatefulWidget {
 
 class _ImportSchedielSheetState extends State<_ImportSchedielSheet> {
   final _ctrl = TextEditingController();
+  bool _importing = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -509,46 +492,49 @@ class _ImportSchedielSheetState extends State<_ImportSchedielSheet> {
               'Import from Schediel',
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Paste a Schediel JSON export or schediel:// offline share link.',
-              style: TextStyle(color: tt.textSecondary, fontSize: 12.5),
-            ),
             const SizedBox(height: 14),
             TextField(
               key: const Key('schediel_import_input'),
               controller: _ctrl,
               maxLines: 4,
-              decoration: const InputDecoration(
-                hintText: '[{"courseCode":"CS 3103",...}] or schediel://...',
-              ),
+              decoration: const InputDecoration(hintText: 'JSON or share link'),
             ),
+            if (_error != null) Text(_error!),
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               height: 48,
               child: FilledButton(
                 key: const Key('schediel_import_submit'),
-                onPressed: () async {
-                  final parsed = SchedielImportParser.parse(_ctrl.text);
-                  if (parsed.items.isEmpty) {
-                    if (context.mounted) {
-                      Navigator.of(context).pop(
-                        (imported: 0, skipped: parsed.skippedCount),
-                      );
-                    }
-                    return;
-                  }
-                  final count = await widget.repository.importSchedielItems(
-                    widget.professorId,
-                    parsed.items,
-                  );
-                  if (context.mounted) {
-                    Navigator.of(context).pop(
-                      (imported: count, skipped: parsed.skippedCount),
-                    );
-                  }
-                },
+                onPressed: _importing
+                    ? null
+                    : () async {
+                        final parsed = SchedielImportParser.parse(_ctrl.text);
+                        if (parsed.items.isEmpty) {
+                          setState(() => _error = 'Invalid schedule');
+                          return;
+                        }
+                        setState(() {
+                          _importing = true;
+                          _error = null;
+                        });
+                        try {
+                          final count = await widget.onImport(parsed.items);
+                          if (context.mounted) {
+                            Navigator.of(context).pop((
+                              imported: count,
+                              skipped: parsed.skippedCount,
+                            ));
+                          }
+                        } catch (_) {
+                          if (mounted) {
+                            setState(() {
+                              _error = 'Import failed';
+                              _importing = false;
+                            });
+                          }
+                        }
+                      },
                 style: FilledButton.styleFrom(
                   backgroundColor: tt.primaryActionBg,
                   foregroundColor: tt.primaryActionFg,
@@ -639,7 +625,9 @@ class _AddScheduleSlotSheetState extends State<_AddScheduleSlotSheet> {
                 Expanded(
                   child: TextField(
                     controller: _startCtrl,
-                    decoration: const InputDecoration(hintText: 'Start (08:30)'),
+                    decoration: const InputDecoration(
+                      hintText: 'Start (08:30)',
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),

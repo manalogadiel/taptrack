@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
+import 'package:taptrack/core/utils/pin_hasher.dart';
 import 'package:taptrack/data/db/app_database.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
@@ -52,6 +53,7 @@ void main() {
         ),
       );
 
+      await tester.pumpAndSettle();
       expect(find.text('Professor Mode'), findsOneWidget);
       expect(find.text('Student Mode'), findsOneWidget);
 
@@ -62,14 +64,8 @@ void main() {
         find.byKey(const Key('prof_name_field')),
         'Prof. Elena Santos',
       );
-      await tester.enterText(
-        find.byKey(const Key('prof_dept_field')),
-        'CICS',
-      );
-      await tester.enterText(
-        find.byKey(const Key('prof_pin_field')),
-        '1234',
-      );
+      await tester.enterText(find.byKey(const Key('prof_dept_field')), 'CICS');
+      await tester.enterText(find.byKey(const Key('prof_pin_field')), '1234');
 
       final submitFinder = find.byKey(const Key('complete_onboarding_btn'));
       await tester.ensureVisible(submitFinder);
@@ -79,9 +75,9 @@ void main() {
 
       expect(completedRole, AppRole.professor);
       expect(completedId, isNotNull);
-      expect(await pinLock.verifyPin('1234'), isTrue);
       final savedProf = await repo.getActiveProfessor();
       expect(savedProf?.name, 'Prof. Elena Santos');
+      expect(PinHasher.verifyPin('1234', savedProf!.pinHash), isTrue);
     });
 
     testWidgets('PinPromptDialog rejects wrong PIN and accepts valid PIN', (
@@ -128,69 +124,76 @@ void main() {
       expect(verifiedResult, isTrue);
     });
 
-    testWidgets('StudentDigitalIdScreen renders student info and switch action', (
-      tester,
-    ) async {
-      var switched = false;
-      final now = DateTime(2026, 11, 18, 9, 0);
-      final student = Student(
-        id: 'stu-1',
-        srCode: '24-10001',
-        fullName: 'Juan A. Dela Cruz',
-        program: 'BS Computer Science',
-        nfcUid: '04:AA:BB:CC',
-        createdAt: now,
-        updatedAt: now,
-      );
+    testWidgets(
+      'StudentDigitalIdScreen renders student info and registration action',
+      (tester) async {
+        var registerTapped = false;
+        final now = DateTime(2026, 11, 18, 9, 0);
+        final student = Student(
+          id: 'stu-1',
+          srCode: '24-10001',
+          fullName: 'Juan A. Dela Cruz',
+          program: 'BS Computer Science',
+          nfcUid: '04:AA:BB:CC',
+          createdAt: now,
+          updatedAt: now,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark(),
-          home: StudentDigitalIdScreen(
-            student: student,
-            onSwitchToProfessor: () => switched = true,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: StudentDigitalIdScreen(
+              student: student,
+              onRegister: () => registerTapped = true,
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Juan A. Dela Cruz'), findsOneWidget);
-      expect(find.text('24-10001 • BS Computer Science'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('switch_to_professor_btn')));
-      expect(switched, isTrue);
-    });
+        expect(find.text('Juan A. Dela Cruz'), findsOneWidget);
+        expect(find.text('24-10001 • BS Computer Science'), findsOneWidget);
+        await tester.tap(find.text('School ID Linked'));
+        expect(registerTapped, isTrue);
+      },
+    );
 
-    testWidgets('FloatingBottomNav renders all 4 tabs and center NFC trigger', (
-      tester,
-    ) async {
-      NavTab? tappedTab;
-      var scanTapped = false;
+    testWidgets(
+      'FloatingBottomNav renders three icon-only professor tabs and right NFC trigger',
+      (tester) async {
+        NavTab? tappedTab;
+        var scanTapped = false;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark(),
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.bottomCenter,
-              child: FloatingBottomNav(
-                activeTab: NavTab.home,
-                onSelectTab: (tab) => tappedTab = tab,
-                onScanTap: () => scanTapped = true,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: FloatingBottomNav(
+                  activeTab: NavTab.home,
+                  onSelectTab: (tab) => tappedTab = tab,
+                  onScanTap: () => scanTapped = true,
+                ),
               ),
             ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Schedule'), findsOneWidget);
-      expect(find.text('PDFs'), findsOneWidget);
-      expect(find.text('Settings'), findsOneWidget);
+        expect(find.byTooltip('Home'), findsOneWidget);
+        expect(find.byTooltip('Schedule'), findsOneWidget);
+        expect(find.byTooltip('PDFs'), findsNothing);
+        expect(find.text('Home'), findsNothing);
+        expect(find.byTooltip('Settings'), findsOneWidget);
 
-      await tester.tap(find.text('Schedule'));
-      expect(tappedTab, NavTab.schedule);
+        await tester.tap(find.byTooltip('Schedule'));
+        expect(tappedTab, NavTab.schedule);
 
-      await tester.tap(find.byKey(const Key('nav_center_nfc_btn')));
-      expect(scanTapped, isTrue);
-    });
+        await tester.tap(find.byKey(const Key('nav_scan_btn')));
+        expect(scanTapped, isTrue);
+        expect(
+          tester.getCenter(find.byKey(const Key('nav_scan_btn'))).dx,
+          greaterThan(tester.getCenter(find.byTooltip('Settings')).dx),
+        );
+      },
+    );
   });
 }

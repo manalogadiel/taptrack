@@ -164,6 +164,7 @@ class Student {
     required this.program,
     this.nfcUid,
     this.nfcUidHash,
+    this.section = '',
     required this.createdAt,
     required this.updatedAt,
   });
@@ -174,6 +175,7 @@ class Student {
   final String program;
   final String? nfcUid;
   final String? nfcUidHash;
+  final String section;
   final DateTime createdAt;
   final DateTime updatedAt;
 }
@@ -273,10 +275,7 @@ class CourseOverviewRow {
 }
 
 class SessionLogView {
-  const SessionLogView({
-    required this.log,
-    required this.student,
-  });
+  const SessionLogView({required this.log, required this.student});
 
   final AttendanceLog log;
   final Student student;

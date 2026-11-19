@@ -59,90 +59,129 @@ void main() {
 
       expect(find.text('BATANGAS STATE UNIVERSITY'), findsOneWidget);
       expect(find.text('The National Engineering University'), findsOneWidget);
-      expect(find.text('JUAN A.\nDELA CRUZ'), findsOneWidget);
-      expect(find.text('BS Computer Science'), findsOneWidget);
-      expect(find.text('00-00000'), findsOneWidget);
+      expect(find.text('STUDENT ID'), findsOneWidget);
+      expect(find.text('Batangas State University'), findsOneWidget);
+      expect(find.text('—'), findsOneWidget);
       expect(find.text('www.batstate-u.edu.ph'), findsOneWidget);
     });
 
-    testWidgets('ScannerScreen handles known NFC tap and Day 1 Quick Register', (
+    testWidgets('disabled NFC offers recovery without showing tap readiness', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(1080, 2200);
-      tester.view.devicePixelRatio = 2.0;
-      addTearDown(tester.view.reset);
-
-      // Seed one pre-enrolled student ("Maria Clara") in this course via a closed earlier session
-      final preStart = DateTime.now().subtract(const Duration(days: 1));
-      final preSession = await repo.startSession(course.id, startedAt: preStart);
-      await repo.registerAndCheckInNfc(
-        sessionId: preSession.id,
-        courseId: course.id,
-        nfcUid: '04:AA:BB:CC',
-        srCode: '24-10002',
-        fullName: 'Maria Clara',
-        program: 'BS Computer Science',
-        at: preStart,
-      );
-      await repo.closeSession(preSession.id, closedAt: preStart);
-
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
           home: ScannerScreen(
             repository: repo,
             professor: prof,
             course: course,
-            nfcService: mockNfc,
+            nfcService: MockNfcService(state: NfcHardwareState.disabled),
           ),
         ),
       );
       await tester.pumpAndSettle();
-
-      expect(find.byKey(const Key('scanner_back_btn')), findsOneWidget);
-      expect(find.text('CS 3103 • Sec A'), findsOneWidget);
-      expect(find.text('0 / 1'), findsOneWidget);
-      expect(find.byKey(const Key('scanner_status_dot')), findsOneWidget);
-      expect(find.text('Waiting for ID tap...'), findsOneWidget);
-      expect(find.byKey(const Key('scanner_qr_btn')), findsOneWidget);
-      expect(find.byKey(const Key('scanner_manual_btn')), findsOneWidget);
-      expect(find.byKey(const Key('scanner_end_session_btn')), findsOneWidget);
-
-      // Tap known student card
-      mockNfc.emitTap('04:AA:BB:CC');
-      await tester.pumpAndSettle();
-
-      expect(find.text('Scanned — Marked Present'), findsOneWidget);
-      expect(find.text('1 / 1'), findsOneWidget);
-      expect(find.text('Maria Clara'), findsOneWidget);
-      expect(find.textContaining('24-10002'), findsOneWidget);
-      // 3D PVC card retains placeholder identity
-      expect(find.text('JUAN A.\nDELA CRUZ'), findsOneWidget);
-
-      // Tap unknown NFC UID -> Day 1 registration modal
-      mockNfc.emitTap('04:99:88:77');
-      await tester.pumpAndSettle();
-
-      expect(find.text('Unregistered Card'), findsOneWidget);
-      expect(find.byKey(const Key('quick_reg_sr_field')), findsOneWidget);
-
-      await tester.enterText(
-        find.byKey(const Key('quick_reg_sr_field')),
-        '24-10009',
-      );
-      await tester.enterText(
-        find.byKey(const Key('quick_reg_name_field')),
-        'Jose Rizal',
-      );
-      await tester.enterText(
-        find.byKey(const Key('quick_reg_prog_field')),
-        'BS Computer Science',
-      );
-      await tester.tap(find.byKey(const Key('quick_reg_submit_btn')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Jose Rizal'), findsOneWidget);
-      expect(find.text('2 / 2'), findsOneWidget);
+      expect(find.text('NFC is off'), findsOneWidget);
+      expect(find.text('Switch to QR'), findsOneWidget);
+      expect(find.text('Recheck'), findsOneWidget);
+      expect(find.textContaining('Ready'), findsNothing);
     });
+
+    testWidgets(
+      'ScannerScreen handles known NFC tap and Day 1 Quick Register',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2200);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(tester.view.reset);
+
+        // Seed one pre-enrolled student ("Maria Clara") in this course via a closed earlier session
+        final preStart = DateTime.now().subtract(const Duration(days: 1));
+        final preSession = await repo.startSession(
+          course.id,
+          startedAt: preStart,
+        );
+        await repo.registerAndCheckInNfc(
+          sessionId: preSession.id,
+          courseId: course.id,
+          nfcUid: '04:AA:BB:CC',
+          srCode: '24-10002',
+          fullName: 'Maria Clara',
+          program: 'BS Computer Science',
+          at: preStart,
+        );
+        await repo.closeSession(preSession.id, closedAt: preStart);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: true),
+              child: child!,
+            ),
+            home: ScannerScreen(
+              repository: repo,
+              professor: prof,
+              course: course,
+              nfcService: mockNfc,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('scanner_back_btn')), findsOneWidget);
+        expect(find.text('CS 3103 • Sec A'), findsOneWidget);
+        expect(find.text('0 / 1 checked in'), findsOneWidget);
+        expect(find.byKey(const Key('scanner_status_dot')), findsOneWidget);
+        expect(find.text('Ready \u2014 Tap ID Card'), findsOneWidget);
+        expect(find.text('QR'), findsOneWidget);
+        expect(find.byKey(const Key('scanner_manual_btn')), findsOneWidget);
+        expect(
+          find.byKey(const Key('scanner_end_session_btn')),
+          findsOneWidget,
+        );
+
+        // Tap known student card
+        mockNfc.emitTap('04:AA:BB:CC');
+        await tester.pumpAndSettle();
+
+        expect(find.text('Marked Present'), findsOneWidget);
+        expect(find.text('1 / 1 checked in'), findsOneWidget);
+        expect(find.text('Maria Clara'), findsOneWidget);
+        expect(find.textContaining('24-10002'), findsOneWidget);
+        expect(find.text('MARIA CLARA'), findsOneWidget);
+
+        // Tap unknown NFC UID -> Day 1 registration modal
+        mockNfc.emitTap('04:99:88:77');
+        await tester.pumpAndSettle();
+
+        expect(find.text('Unregistered Card'), findsOneWidget);
+        expect(find.byKey(const Key('quick_reg_sr_field')), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const Key('quick_reg_sr_field')),
+          '24-10009',
+        );
+        await tester.enterText(
+          find.byKey(const Key('quick_reg_name_field')),
+          'Jose Rizal',
+        );
+        await tester.enterText(
+          find.byKey(const Key('quick_reg_prog_field')),
+          'BS Computer Science',
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('quick_reg_submit_btn')),
+        );
+        await tester.tap(find.byKey(const Key('quick_reg_submit_btn')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Jose Rizal'), findsOneWidget);
+        expect(find.text('2 / 2 checked in'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   });
 }

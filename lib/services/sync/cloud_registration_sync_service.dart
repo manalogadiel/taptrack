@@ -87,14 +87,20 @@ class CloudRegistrationSyncService {
     required AppRole role,
     required String profile,
     required bool Function() isCurrent,
+    void Function(int)? onDownloaded,
   }) async {
     final settings = await connection(profile);
     if (settings == null) return RegistrationSyncResult.unconfigured;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
-      final hasConflicts = role == AppRole.student
-          ? await _push(client, settings, profile, isCurrent)
-          : await _pull(client, settings, profile, isCurrent);
+      final bool hasConflicts;
+      if (role == AppRole.student) {
+        hasConflicts = await _push(client, settings, profile, isCurrent);
+      } else {
+        final received = await _pull(client, settings, profile, isCurrent);
+        hasConflicts = received.conflicts;
+        if (isCurrent()) onDownloaded?.call(received.count);
+      }
       return hasConflicts
           ? RegistrationSyncResult.needsAttention
           : RegistrationSyncResult.synced;
@@ -125,7 +131,7 @@ class CloudRegistrationSyncService {
       columns: ['id', 'sr_code', 'full_name', 'program', 'section', 'nfc_uid'],
       where: "sr_code = ? AND status = 'outbox' AND sync_status = 'pending'",
       whereArgs: [student.srCode],
-      orderBy: 'created_at',
+      orderBy: 'created_at, rowid',
     );
     var conflicts = false;
     for (final row in rows) {
@@ -167,7 +173,7 @@ class CloudRegistrationSyncService {
     return conflicts || unresolved.isNotEmpty;
   }
 
-  Future<bool> _pull(
+  Future<({bool conflicts, int count})> _pull(
     HttpClient client,
     CloudRegistrationConnection settings,
     String profile,
@@ -176,19 +182,20 @@ class CloudRegistrationSyncService {
     // Namespace the checkpoint by server and access token, without persisting the
     // credential in SQLite or accidentally mixing cohorts after a configuration change.
     final key =
-        '${_key(profile)}.cursor.${TapTrackRepository.hashUid('${settings.endpoint}|${settings.token}')}';
+        '${_key(profile)}.changesCursor.${TapTrackRepository.hashUid('${settings.endpoint}|${settings.token}')}';
     var cursor = int.tryParse(await _storage.read(key) ?? '') ?? 0;
     var conflicts = false;
+    var count = 0;
     for (var page = 0; page < 10 && isCurrent(); page++) {
       final url = settings.endpoint.replace(
-        queryParameters: {'after': '$cursor'},
+        queryParameters: {'after': '$cursor', 'feed': 'changes'},
       );
       final response = await _request(client, settings, 'GET', url, null);
       if (response.status != 200) throw const FormatException();
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       final rows = body['registrations'] as List;
       for (final row in rows.cast<Map<String, dynamic>>()) {
-        if (!isCurrent()) return conflicts;
+        if (!isCurrent()) return (conflicts: conflicts, count: count);
         try {
           await repository.registerSchoolId(
             remoteRegistrationId: _field(row, 'id', 80),
@@ -198,6 +205,7 @@ class CloudRegistrationSyncService {
             section: _field(row, 'section', 100),
             nfcUid: _field(row, 'nfc_uid', 60),
           );
+          count++;
         } on StateError {
           conflicts = true;
         }
@@ -206,11 +214,13 @@ class CloudRegistrationSyncService {
       if (next < cursor || (next == cursor && body['more'] == true)) {
         throw const FormatException();
       }
-      cursor = next;
-      await _storage.write(key, '$cursor');
+      if (next != cursor) {
+        cursor = next;
+        await _storage.write(key, '$cursor');
+      }
       if (body['more'] != true) break;
     }
-    return conflicts;
+    return (conflicts: conflicts, count: count);
   }
 
   String _field(Map<String, dynamic> row, String key, int max) {

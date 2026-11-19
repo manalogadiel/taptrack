@@ -15,6 +15,7 @@ class StudentDigitalIdScreen extends StatefulWidget {
     required this.student,
     required this.onSettings,
     this.onRegister,
+    this.onEditProfile,
     this.clock,
     this.profilePhoto,
   });
@@ -22,6 +23,7 @@ class StudentDigitalIdScreen extends StatefulWidget {
   final Student student;
   final VoidCallback onSettings;
   final VoidCallback? onRegister;
+  final VoidCallback? onEditProfile;
   final DateTime Function()? clock;
   final Uint8List? profilePhoto;
 
@@ -121,13 +123,27 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
                       ),
                       const SizedBox(height: 10),
                     ],
-                    Text(
-                      widget.student.fullName,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            widget.student.fullName,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        if (widget.onEditProfile != null &&
+                            widget.student.nfcUid != null)
+                          IconButton(
+                            tooltip: 'Edit profile',
+                            onPressed: widget.onEditProfile,
+                            icon: const Icon(Icons.edit_outlined, size: 20),
+                          ),
+                      ],
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -171,16 +187,13 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
                   ],
                 ),
               ),
-              if (widget.onRegister != null) ...[
+              if (widget.onRegister != null &&
+                  widget.student.nfcUid == null) ...[
                 const SizedBox(height: 14),
                 FilledButton.icon(
                   onPressed: widget.onRegister,
                   icon: const Icon(Icons.nfc_rounded),
-                  label: Text(
-                    widget.student.nfcUid == null
-                        ? 'Register School ID'
-                        : 'Manage School ID',
-                  ),
+                  label: const Text('Register School ID'),
                 ),
               ],
               const SizedBox(height: 22),

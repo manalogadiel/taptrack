@@ -9,11 +9,15 @@ Future<Student?> registerStudent(
   required TapTrackRepository repository,
   required NfcScannerService reader,
   Student? account,
+  bool editProfile = false,
 }) async {
+  final expectedUid = editProfile ? account?.nfcUid : null;
+  if (editProfile && expectedUid == null) return null;
   final data = await QuickRegisterSheet.open(
     context,
     reader: reader,
     student: account,
+    expectedUid: expectedUid,
   );
   if (data == null || !context.mounted) return null;
   try {
@@ -26,8 +30,11 @@ Future<Student?> registerStudent(
       localAccountId: account?.id,
     );
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Card registered')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(editProfile ? 'Profile updated' : 'Card registered'),
+        ),
+      );
     }
     return student;
   } on StateError {

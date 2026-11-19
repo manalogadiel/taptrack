@@ -67,6 +67,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
   bool _foreground = true;
   Timer? _syncTimer;
   RegistrationSyncResult? _syncResult;
+  int _registrationsReceived = 0;
   int _snapshotRequest = 0;
   String? get _profileId => _professor?.id ?? _student?.id;
   AppRole? get _role => _professor != null
@@ -151,6 +152,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
       _profilePhoto = null;
       _studentSettings = false;
       _syncResult = null;
+      _registrationsReceived = 0;
     });
     await _publishWidget();
   }
@@ -171,6 +173,11 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
         role: role,
         profile: profile,
         isCurrent: current,
+        onDownloaded: (count) {
+          if (count > 0 && current()) {
+            setState(() => _registrationsReceived = count);
+          }
+        },
       );
       if (current() && result != _syncResult) {
         setState(() => _syncResult = result);
@@ -256,18 +263,26 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
     onLogout: _logout,
     cloud: widget.cloud,
     syncResult: _syncResult,
+    registrationsReceived: _registrationsReceived,
+    onCheckRegistrations: _syncRegistrations,
     onSyncChanged: _syncRegistrations,
     profilePhoto: _profilePhoto,
     onProfilePhotoChanged: (photo) => setState(() => _profilePhoto = photo),
-    onRegisterId: () => _registerCard(context, _student),
+    onRegisterId: () =>
+        _registerCard(context, _student, editProfile: _student?.nfcUid != null),
   );
 
-  Future<void> _registerCard(BuildContext context, Student? student) async {
+  Future<void> _registerCard(
+    BuildContext context,
+    Student? student, {
+    bool editProfile = false,
+  }) async {
     final saved = await registerStudent(
       context,
       repository: widget.repository,
       reader: widget.nfcService,
       account: student,
+      editProfile: editProfile,
     );
     if (!mounted || saved == null || _student?.id != saved.id) return;
     setState(() => _student = saved);
@@ -292,6 +307,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
       profilePhoto: _profilePhoto,
       onSettings: () => setState(() => _studentSettings = true),
       onRegister: () => _registerCard(context, student),
+      onEditProfile: () => _registerCard(context, student, editProfile: true),
     );
   }
 

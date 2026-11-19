@@ -30,6 +30,7 @@ class QuickRegisterSheet extends StatefulWidget {
     this.student,
     this.section,
     this.fullScreen = false,
+    this.expectedUid,
   });
 
   final String? nfcUid;
@@ -37,16 +38,19 @@ class QuickRegisterSheet extends StatefulWidget {
   final Student? student;
   final String? section;
   final bool fullScreen;
+  final String? expectedUid;
 
   static Future<QuickRegisterData?> open(
     BuildContext context, {
     required NfcScannerService reader,
     Student? student,
+    String? expectedUid,
   }) => Navigator.of(context).push<QuickRegisterData>(
     MaterialPageRoute(
       builder: (_) => QuickRegisterSheet(
         reader: reader,
         student: student,
+        expectedUid: expectedUid,
         fullScreen: true,
       ),
     ),
@@ -86,6 +90,7 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
   String _readerLabel = 'Checking NFC';
   bool _waitingForTap = false;
   bool _checking = false;
+  bool get _editing => widget.expectedUid != null;
   String? _error;
 
   @override
@@ -113,7 +118,8 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
       setState(() {
         _waitingForTap = state == NfcHardwareState.enabled;
         _readerLabel = switch (state) {
-          NfcHardwareState.enabled => 'Waiting for ID tap…',
+          NfcHardwareState.enabled =>
+            _editing ? 'Tap your linked school ID' : 'Waiting for ID tap…',
           NfcHardwareState.disabled => 'NFC is off',
           NfcHardwareState.unsupported => 'NFC unavailable',
         };
@@ -121,6 +127,12 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
       if (state == NfcHardwareState.enabled) {
         await reader.startListening((uid) {
           if (!mounted || _uid != null) return;
+          if (_editing &&
+              uid.trim().toUpperCase() !=
+                  widget.expectedUid!.trim().toUpperCase()) {
+            setState(() => _readerLabel = 'Use your linked school ID');
+            return;
+          }
           setState(() => _uid = uid);
           unawaited(reader.stopListening());
           if (widget.fullScreen) {
@@ -209,7 +221,7 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      'Register ID',
+                      _editing ? 'Edit Profile' : 'Register ID',
                       style: theme.textTheme.headlineSmall,
                     ),
                   ),
@@ -343,7 +355,7 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
     _field('sr', 'SR Code', _sr, readOnly: widget.student != null),
     _field('name', 'Full Name', _name),
     _field('prog', 'Program', _program),
-    _field('section', 'Section', _section),
+    _field('section', 'Section', _section, readOnly: _editing),
     if (_error != null)
       Text(
         _error!,
@@ -353,7 +365,7 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
     FilledButton(
       key: const Key('quick_reg_submit_btn'),
       onPressed: _uid == null ? null : _submit,
-      child: const Text('Register'),
+      child: Text(_editing ? 'Save Changes' : 'Register'),
     ),
   ];
 

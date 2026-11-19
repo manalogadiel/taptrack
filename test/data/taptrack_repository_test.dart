@@ -418,6 +418,29 @@ void main() {
     );
 
     test(
+      'installs a newer registration for the same card and ignores old replays',
+      () async {
+        Future<Student> receive(String id, String name) =>
+            repo.registerSchoolId(
+              srCode: '24-10000',
+              fullName: name,
+              program: 'CS',
+              section: 'A',
+              nfcUid: '04:11:22:33',
+              remoteRegistrationId: id,
+            );
+        final original = await receive('initial-registration', 'Student');
+        final revised = await receive('edited-registration', 'Edited Student');
+        final replay = await receive('initial-registration', 'Student');
+
+        expect(revised.id, original.id);
+        expect(revised.fullName, 'Edited Student');
+        expect(replay.fullName, revised.fullName);
+        expect(await db.raw.query('pending_registrations'), hasLength(2));
+      },
+    );
+
+    test(
       'imports student schedules once and keeps them private to the profile',
       () async {
         final first = await repo.createStudentAccount(

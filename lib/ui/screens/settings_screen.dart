@@ -25,6 +25,8 @@ class SettingsScreen extends StatefulWidget {
     required this.onLogout,
     this.cloud,
     this.syncResult,
+    this.registrationsReceived = 0,
+    this.onCheckRegistrations,
     this.onSyncChanged,
     this.profilePhoto,
     this.onProfilePhotoChanged,
@@ -40,6 +42,8 @@ class SettingsScreen extends StatefulWidget {
   final VoidCallback onLogout;
   final CloudRegistrationSyncService? cloud;
   final RegistrationSyncResult? syncResult;
+  final int registrationsReceived;
+  final Future<void> Function()? onCheckRegistrations;
   final VoidCallback? onSyncChanged;
   final Uint8List? profilePhoto;
   final ValueChanged<Uint8List>? onProfilePhotoChanged;
@@ -51,6 +55,16 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _pickingPhoto = false;
+  bool _checkingRegistrations = false;
+
+  Future<void> _checkRegistrations() async {
+    setState(() => _checkingRegistrations = true);
+    try {
+      await widget.onCheckRegistrations?.call();
+    } finally {
+      if (mounted) setState(() => _checkingRegistrations = false);
+    }
+  }
 
   Future<void> _pickPhoto() async {
     final accountId = widget.professor?.id ?? widget.student!.id;
@@ -243,7 +257,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 if (widget.onRegisterId != null)
                   ListTile(
                     leading: const Icon(Icons.badge_rounded),
-                    title: const Text('Register ID'),
+                    title: Text(
+                      widget.student?.nfcUid == null
+                          ? 'Register ID'
+                          : 'Edit Profile',
+                    ),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: widget.onRegisterId,
                   ),
@@ -263,7 +281,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     leading: const Icon(Icons.cloud_outlined),
                     title: const Text('Registration Sync'),
                     subtitle: Text(switch (widget.syncResult) {
-                      RegistrationSyncResult.synced => 'Up to date',
+                      RegistrationSyncResult.synced =>
+                        widget.registrationsReceived > 0
+                            ? '${widget.registrationsReceived} updates received'
+                            : 'Up to date',
                       RegistrationSyncResult.offline => 'Waiting for internet',
                       RegistrationSyncResult.needsAttention =>
                         'Check sync settings',
@@ -271,6 +292,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     }),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => _syncSettings(context),
+                  ),
+                if (widget.professor != null &&
+                    widget.cloud != null &&
+                    widget.onCheckRegistrations != null &&
+                    widget.syncResult != RegistrationSyncResult.unconfigured &&
+                    widget.syncResult != null)
+                  ListTile(
+                    leading: const Icon(Icons.sync_rounded),
+                    title: Text(
+                      _checkingRegistrations
+                          ? 'Checking registrations…'
+                          : 'Check for registrations',
+                    ),
+                    onTap: _checkingRegistrations ? null : _checkRegistrations,
                   ),
                 ListTile(
                   leading: const Icon(Icons.logout_rounded),

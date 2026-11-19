@@ -107,6 +107,29 @@ void main() {
       await tester.pumpAndSettle();
       expect((await repo.findStudentById(student.id))?.nfcUid, '04:AB:12:CD');
       expect(find.text('Card registered'), findsOneWidget);
+      if (role == AppRole.student) {
+        await tester.tap(find.byTooltip('Edit profile'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        reader.emitTap('04:22:33:44');
+        await tester.pump();
+        expect(find.text('Student details'), findsNothing);
+        reader.emitTap('04:AB:12:CD');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        final name = find.byKey(const Key('quick_reg_name_field'));
+        await tester.ensureVisible(name);
+        await tester.pump();
+        await tester.enterText(name, 'Student Reyes Updated');
+        final save = find.text('Save Changes');
+        await tester.ensureVisible(save);
+        await tester.pump();
+        await tester.tap(save.hitTestable());
+        await tester.pumpAndSettle();
+        expect(find.text('Student Reyes Updated'), findsOneWidget);
+        expect((await repo.findStudentById(student.id))?.nfcUid, '04:AB:12:CD');
+        expect(await db.raw.query('pending_registrations'), hasLength(2));
+      }
     });
   }
 

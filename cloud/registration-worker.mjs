@@ -13,7 +13,7 @@ async function authenticate(request, db) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(match[1]));
   const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   return db.prepare(
-    "SELECT cohort, role, sr_code, section FROM registration_access WHERE token_hash = ? AND revoked = 0",
+    "SELECT cohort, role, sr_code, section, all_registrations FROM registration_access WHERE token_hash = ? AND revoked = 0",
   ).bind(hash).first();
 }
 
@@ -57,11 +57,17 @@ async function submit(request, db, account) {
   if (row.sr_code !== account.sr_code || row.section !== account.section) {
     return reply({ error: "Registration outside access scope" }, 403);
   }
-  const insert = await db.prepare(
+  const save = await db.prepare(
     `INSERT INTO pending_registrations (id, cohort, sr_code, full_name, program, section, nfc_uid)
-     VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-  ).bind(row.id, account.cohort, row.sr_code, row.full_name, row.program, row.section, row.nfc_uid).run();
-  if (insert.meta.changes === 1) return reply({ saved: true }, 201);
+     SELECT ?, ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM registration_events WHERE id = ?)
+     ON CONFLICT (cohort, sr_code) DO UPDATE SET
+       id = excluded.id, full_name = excluded.full_name, program = excluded.program
+     WHERE pending_registrations.nfc_uid = excluded.nfc_uid
+       AND pending_registrations.section = excluded.section
+       AND (pending_registrations.full_name <> excluded.full_name OR pending_registrations.program <> excluded.program)
+     ON CONFLICT DO NOTHING RETURNING id`,
+  ).bind(row.id, account.cohort, row.sr_code, row.full_name, row.program, row.section, row.nfc_uid, row.id).first();
+  if (save) return reply({ saved: true }, 201);
   const existing = await db.prepare(
     "SELECT nfc_uid, section FROM pending_registrations WHERE cohort = ? AND sr_code = ?",
   ).bind(account.cohort, row.sr_code).first();
@@ -74,11 +80,12 @@ async function download(db, account, url) {
   const raw = url.searchParams.get("after") ?? "0";
   if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) return reply({ error: "Invalid cursor" }, 400);
   const after = Number(raw);
-  const { results } = await db.prepare(
-    `SELECT sequence, id, sr_code, full_name, program, section, nfc_uid
-     FROM pending_registrations WHERE cohort = ? AND sequence > ?
-     ORDER BY sequence LIMIT 101`,
-  ).bind(account.cohort, after).all();
+  const table = url.searchParams.get("feed") === "changes" ? "registration_events" : "pending_registrations";
+  const feed = `SELECT sequence, id, sr_code, full_name, program, section, nfc_uid FROM ${table}`;
+  const query = account.all_registrations
+    ? db.prepare(`${feed} WHERE sequence > ? ORDER BY sequence LIMIT 101`).bind(after)
+    : db.prepare(`${feed} WHERE cohort = ? AND sequence > ? ORDER BY sequence LIMIT 101`).bind(account.cohort, after);
+  const { results } = await query.all();
   const page = results.slice(0, 100);
   return reply({
     next: page.at(-1)?.sequence ?? after,

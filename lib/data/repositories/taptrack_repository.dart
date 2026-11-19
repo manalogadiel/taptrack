@@ -1205,6 +1205,25 @@ class TapTrackRepository {
     }
     final now = DateTime.now().toIso8601String();
     return _db.transaction((txn) async {
+      if (remoteRegistrationId != null) {
+        final installed = await txn.query(
+          'pending_registrations',
+          columns: ['id'],
+          where: "id = ? AND status = 'installed'",
+          whereArgs: [remoteRegistrationId],
+          limit: 1,
+        );
+        if (installed.isNotEmpty) {
+          final saved = await txn.query(
+            'students',
+            where: 'sr_code = ? AND nfc_uid = ? AND deleted_at IS NULL',
+            whereArgs: [code, uid],
+            limit: 1,
+          );
+          if (saved.isEmpty) throw StateError('Registration no longer linked');
+          return _mapStudent(saved.single);
+        }
+      }
       final rows = await txn.query(
         'students',
         where: 'sr_code = ? OR nfc_uid = ?',
@@ -1223,7 +1242,16 @@ class TapTrackRepository {
         throw StateError('Card or SR code already linked');
       }
       final studentId = existing?['id'] as String? ?? _uuid.v4();
-      if (remoteRegistrationId == null || existing?['nfc_uid'] == null) {
+      final changed =
+          existing == null ||
+          existing['nfc_uid'] != uid ||
+          existing['full_name'] != name ||
+          existing['program'] != subject ||
+          existing['section'] != group;
+      if (changed &&
+          (remoteRegistrationId == null ||
+              existing?['local_account'] != 1 ||
+              existing?['nfc_uid'] == null)) {
         final values = {
           'full_name': name,
           'program': subject,
@@ -1249,7 +1277,7 @@ class TapTrackRepository {
           );
         }
       }
-      if (localAccountId != null || remoteRegistrationId != null) {
+      if ((localAccountId != null && changed) || remoteRegistrationId != null) {
         await txn.insert('pending_registrations', {
           'id': remoteRegistrationId ?? _uuid.v4(),
           'sr_code': code,

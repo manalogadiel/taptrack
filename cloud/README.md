@@ -41,8 +41,9 @@ in build flags.
 Generate one random 32-byte hex token per account. Give the raw token to its
 owner and store only its lowercase SHA-256 hash in `registration_access`.
 Assign each professor to the cohort they manage. A student requires a matching
-cohort, SR code, and section. For example, insert the following with your actual
-token hashes.
+cohort, SR code, and section. An approved professor can receive registrations
+from all cohorts by setting `all_registrations = 1` on that professor's access
+row. For example, insert the following with your actual token hashes.
 
 ```sql
 INSERT INTO registration_access (token_hash, cohort, role)
@@ -52,10 +53,11 @@ INSERT INTO registration_access (token_hash, cohort, role, sr_code, section)
 VALUES ('STUDENT_TOKEN_HASH', '2026-CS', 'student', '24-10001', 'CS-3101');
 ```
 
-A professor token reads one cohort. A student token submits for its assigned SR
-code and section. Set `revoked = 1` to revoke a token. The server preserves the
-first accepted card binding and returns a conflict for another UID. Review
-conflicts with the student before changing a verified binding.
+Student tokens can submit only for their assigned SR code and section. Set
+`revoked = 1` to revoke a token. The server preserves the first accepted card
+binding and returns a conflict for another UID. Students can update their name
+and program against the same binding. Each update has its own cursor position
+so professors can download only new changes.
 
 Use synthetic registrations when validating a new deployment. A real
 registration sends the student's SR code, name, program, section, and card UID

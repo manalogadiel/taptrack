@@ -53,7 +53,6 @@ void main() {
         ),
       );
 
-      await tester.pumpAndSettle();
       expect(find.text('Professor Mode'), findsOneWidget);
       expect(find.text('Student Mode'), findsOneWidget);
 
@@ -124,40 +123,50 @@ void main() {
       expect(verifiedResult, isTrue);
     });
 
-    testWidgets(
-      'StudentDigitalIdScreen renders student info and registration action',
-      (tester) async {
-        var registerTapped = false;
-        final now = DateTime(2026, 11, 18, 9, 0);
-        final student = Student(
-          id: 'stu-1',
-          srCode: '24-10001',
-          fullName: 'Juan A. Dela Cruz',
-          program: 'BS Computer Science',
-          nfcUid: '04:AA:BB:CC',
-          createdAt: now,
-          updatedAt: now,
-        );
+    testWidgets('Student Digital ID pauses QR rotation when backgrounded', (
+      tester,
+    ) async {
+      var switched = false;
+      var now = DateTime(2026, 11, 18, 9, 0);
+      final student = Student(
+        id: 'stu-1',
+        srCode: '24-10001',
+        fullName: 'Juan A. Dela Cruz',
+        program: 'BS Computer Science',
+        nfcUid: '04:AA:BB:CC',
+        createdAt: now,
+        updatedAt: now,
+      );
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.dark(),
-            home: StudentDigitalIdScreen(
-              student: student,
-              onRegister: () => registerTapped = true,
-            ),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: StudentDigitalIdScreen(
+            student: student,
+            clock: () => now,
+            onSettings: () => switched = true,
           ),
-        );
+        ),
+      );
 
-        expect(find.text('Juan A. Dela Cruz'), findsOneWidget);
-        expect(find.text('24-10001 • BS Computer Science'), findsOneWidget);
-        await tester.tap(find.text('School ID Linked'));
-        expect(registerTapped, isTrue);
-      },
-    );
+      expect(find.text('Juan A. Dela Cruz'), findsOneWidget);
+      expect(find.text('24-10001 • BS Computer Science'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('student_settings_btn')));
+      expect(switched, isTrue);
+
+      expect(find.text('QR refreshes in 30s'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      now = now.add(const Duration(seconds: 31));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('QR refreshes in 30s'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(find.text('QR refreshes in 29s'), findsOneWidget);
+    });
 
     testWidgets(
-      'FloatingBottomNav renders three icon-only professor tabs and right NFC trigger',
+      'FloatingBottomNav shows three icons and the original NFC glyph on the right',
       (tester) async {
         NavTab? tappedTab;
         var scanTapped = false;
@@ -181,16 +190,29 @@ void main() {
         expect(find.byTooltip('Home'), findsOneWidget);
         expect(find.byTooltip('Schedule'), findsOneWidget);
         expect(find.byTooltip('PDFs'), findsNothing);
-        expect(find.text('Home'), findsNothing);
         expect(find.byTooltip('Settings'), findsOneWidget);
+
+        final home = tester.getCenter(find.byTooltip('Home'));
+        final schedule = tester.getCenter(find.byTooltip('Schedule'));
+        final settings = tester.getCenter(find.byTooltip('Settings'));
+        expect(schedule.dx - home.dx, inInclusiveRange(48, 56));
+        expect(settings.dx - schedule.dx, inInclusiveRange(48, 56));
 
         await tester.tap(find.byTooltip('Schedule'));
         expect(tappedTab, NavTab.schedule);
 
         await tester.tap(find.byKey(const Key('nav_scan_btn')));
         expect(scanTapped, isTrue);
+        final scan = find.byKey(const Key('nav_scan_btn'));
         expect(
-          tester.getCenter(find.byKey(const Key('nav_scan_btn'))).dx,
+          find.descendant(
+            of: scan,
+            matching: find.byIcon(Icons.contactless_rounded),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.getCenter(scan).dx,
           greaterThan(tester.getCenter(find.byTooltip('Settings')).dx),
         );
       },

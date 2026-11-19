@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -31,11 +32,14 @@ void main() {
           version: 1,
           onCreate: (db, _) async {
             await db.execute(
-              'CREATE TABLE students (id TEXT PRIMARY KEY, sr_code TEXT)',
+              'CREATE TABLE students (id TEXT PRIMARY KEY, sr_code TEXT, nfc_uid TEXT, deleted_at TEXT)',
             );
             await db.execute(
               'CREATE TABLE pending_registrations (id TEXT PRIMARY KEY, sr_code TEXT)',
             );
+            await db.execute('CREATE TABLE enrollments (student_id TEXT)');
+            await db.execute('CREATE TABLE attendance_logs (student_id TEXT)');
+            await db.insert('students', {'id': 'demo', 'sr_code': '00-00000'});
             await db.insert('students', {
               'id': 'student',
               'sr_code': '24-10000',
@@ -51,8 +55,11 @@ void main() {
 
       final migrated = await AppDatabase.openDefault(fileName: 'legacy.db');
       try {
-        expect(await migrated.raw.getVersion(), 2);
-        final student = (await migrated.raw.query('students')).single;
+        expect(await migrated.raw.getVersion(), 6);
+        final students = await migrated.raw.query('students');
+        final student = students.singleWhere((row) => row['id'] == 'student');
+        final demo = students.singleWhere((row) => row['id'] == 'demo');
+        expect(demo, containsPair('local_account', 1));
         expect(student, containsPair('sr_code', '24-10000'));
         expect(student, containsPair('section', ''));
         expect(student, containsPair('local_account', 0));
@@ -61,11 +68,57 @@ void main() {
           containsPair('section', ''),
         );
         expect(await migrated.raw.query('student_schedules'), isEmpty);
+        final repo = TapTrackRepository(migrated);
+        final photo = Uint8List.fromList([1, 2, 3]);
+        await repo.saveProfilePhoto('demo', photo);
+        expect(await repo.profilePhoto('demo'), photo);
+        expect(await repo.profilePhoto('student'), isNull);
       } finally {
         await migrated.close();
       }
     },
   );
+
+  test('restores the hidden Stage 1 demo after the v2 upgrade', () async {
+    final originalPath = await databaseFactory.getDatabasesPath();
+    final directory = await Directory.systemTemp.createTemp(
+      'taptrack-v2-upgrade-',
+    );
+    await databaseFactory.setDatabasesPath(directory.path);
+    addTearDown(() async {
+      await databaseFactory.setDatabasesPath(originalPath);
+      await databaseFactory.deleteDatabase('${directory.path}/upgrade.db');
+      await directory.delete();
+    });
+    final before = await AppDatabase.openDefault(fileName: 'upgrade.db');
+    final oldRepository = TapTrackRepository(before);
+    final demo = await oldRepository.saveLocalStudentProfile(
+      srCode: '00-00000',
+      fullName: 'Demo Student',
+      program: 'CS',
+    );
+    await oldRepository.saveLocalStudentProfile(
+      srCode: '24-10000',
+      fullName: 'Roster Student',
+      program: 'CS',
+      nfcUid: '04:AA:BB:CC',
+    );
+    await before.raw.execute('DROP TABLE profile_photos');
+    await before.raw.execute('DROP TABLE student_schedule_cache');
+    await before.raw.execute('ALTER TABLE students DROP COLUMN name_parts');
+    await before.raw.setVersion(2);
+    await before.close();
+
+    final after = await AppDatabase.openDefault(fileName: 'upgrade.db');
+    try {
+      final students = await TapTrackRepository(after)
+          .listStudents(localAccountsOnly: true);
+      expect(students.single.id, demo.id);
+      expect(await after.raw.getVersion(), 6);
+    } finally {
+      await after.close();
+    }
+  });
 
   group('AppDatabase & TapTrackRepository', () {
     late AppDatabase db;
@@ -367,6 +420,39 @@ void main() {
     );
 
     test(
+      'installs a newer registration for the same card and ignores old replays',
+      () async {
+        Future<Student> receive(
+          String id,
+          String name, {
+          bool edited = false,
+        }) => repo.registerSchoolId(
+          srCode: edited ? '24-10002' : '24-10000',
+          fullName: name,
+          program: 'CS',
+          section: edited ? 'A, B' : 'A',
+          nfcUid: '04:11:22:33',
+          remoteRegistrationId: id,
+        );
+        final original = await receive('initial-registration', 'Student');
+        final revised = await receive(
+          'edited-registration',
+          'Edited Student',
+          edited: true,
+        );
+        final replay = await receive('initial-registration', 'Student');
+
+        expect(revised.id, original.id);
+        expect(revised.srCode, '24-10002');
+        expect(revised.sections, ['A', 'B']);
+        expect(revised.fullName, 'Edited Student');
+        expect(replay.srCode, revised.srCode);
+        expect(replay.fullName, revised.fullName);
+        expect(await db.raw.query('pending_registrations'), hasLength(2));
+      },
+    );
+
+    test(
       'imports student schedules once and keeps them private to the profile',
       () async {
         final first = await repo.createStudentAccount(
@@ -396,6 +482,33 @@ void main() {
           'CS101',
         );
         expect(await repo.listStudentSchedules(second.id), isEmpty);
+
+        final now = DateTime(2026);
+        await repo.saveStudentScheduleCache(first.id, 'v1', [
+          ScheduleItem(
+            id: 'meeting',
+            courseId: 'shared-course',
+            courseCode: draft.courseCode,
+            courseSection: draft.section,
+            courseTitle: draft.courseTitle,
+            dayOfWeek: draft.dayOfWeek,
+            startTime: draft.startTime,
+            endTime: draft.endTime,
+            room: 'Updated room',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ]);
+        expect(await repo.studentScheduleTag(first.id), 'v1');
+        expect(await repo.studentScheduleTag(second.id), isNull);
+        expect(
+          (await repo.listStudentSchedules(first.id)).single.room,
+          'Updated room',
+        );
+        expect(await repo.listStudentSchedules(second.id), isEmpty);
+        await repo.saveStudentScheduleCache(first.id, 'v2', []);
+        expect(await repo.studentScheduleTag(first.id), 'v2');
+        expect((await repo.listStudentSchedules(first.id)).single.room, 'R1');
       },
     );
     test(

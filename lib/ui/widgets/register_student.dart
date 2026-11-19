@@ -4,36 +4,84 @@ import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
 import 'package:taptrack/ui/widgets/quick_register_sheet.dart';
 
+Future<Student?> openSchoolIdSignIn(
+  BuildContext context, {
+  required TapTrackRepository repository,
+  required NfcScannerService reader,
+}) => QuickRegisterSheet.openSignIn(
+  context,
+  reader: reader,
+  signIn: (sr, uid) => repository.signInWithSchoolId(srCode: sr, nfcUid: uid),
+);
+
 Future<Student?> registerStudent(
   BuildContext context, {
   required TapTrackRepository repository,
   required NfcScannerService reader,
-  Course? course,
   Student? account,
+  bool editProfile = false,
 }) async {
-  final data = await QuickRegisterSheet.show(
+  final expectedUid = editProfile ? account?.nfcUid : null;
+  if (editProfile && expectedUid == null) return null;
+  final data = await QuickRegisterSheet.open(
     context,
     reader: reader,
     student: account,
-    section: course?.section,
+    expectedUid: expectedUid,
   );
   if (data == null || !context.mounted) return null;
   try {
     final student = await repository.registerSchoolId(
       srCode: data.srCode,
       fullName: data.fullName,
+      nameParts: data.name,
       program: data.program,
       section: data.section,
       nfcUid: data.nfcUid,
-      courseId: course?.id,
       localAccountId: account?.id,
     );
     if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Card registered')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(editProfile ? 'Profile updated' : 'Card registered'),
+        ),
+      );
     }
     return student;
   } on StateError {
+    if (account != null && !editProfile && context.mounted) {
+      final existing = await repository.findStudentByUid(data.nfcUid);
+      if (context.mounted &&
+          existing?.id != account.id &&
+          existing?.nfcUid != null &&
+          existing?.srCode.toLowerCase() == data.srCode.toLowerCase()) {
+        final open = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Open your saved profile?'),
+            content: const Text(
+              'This school ID and SR code already match a profile on this phone.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Sign in'),
+              ),
+            ],
+          ),
+        );
+        if (open != true || !context.mounted) return null;
+        final signedIn = await repository.signInWithSchoolId(
+          srCode: data.srCode,
+          nfcUid: data.nfcUid,
+        );
+        if (signedIn != null) return signedIn;
+      }
+    }
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Card or SR code already linked')),

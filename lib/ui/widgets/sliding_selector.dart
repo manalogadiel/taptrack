@@ -8,13 +8,15 @@ class SlidingSelector extends StatefulWidget {
     required this.labels,
     required this.index,
     required this.onSelect,
-    this.icons,
+    this.indicatorColor,
+    this.selectedForeground,
   });
 
   final List<String> labels;
-  final List<IconData>? icons;
   final int index;
   final ValueChanged<int> onSelect;
+  final Color? indicatorColor;
+  final Color? selectedForeground;
 
   @override
   State<SlidingSelector> createState() => _SlidingSelectorState();
@@ -62,35 +64,31 @@ class _SlidingSelectorState extends State<SlidingSelector>
       child: Padding(
         padding: const EdgeInsets.all(4),
         child: SizedBox(
-          height: 44,
+          height: 48,
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth / widget.labels.length;
+              final rtl = Directionality.of(context) == TextDirection.rtl;
               return Stack(
                 children: [
                   AnimatedBuilder(
                     animation: _indicator,
                     child: Container(
                       width: width,
-                      height: 44,
+                      height: 48,
                       decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color.lerp(
-                              colors.surfaceHighest,
-                              colors.textPrimary,
-                              .06,
-                            )!,
-                            colors.surfaceHighest,
-                          ],
-                        ),
+                        color: widget.indicatorColor ?? colors.surfaceHighest,
                         borderRadius: BorderRadius.circular(24),
                       ),
                     ),
                     builder: (context, child) => Transform.translate(
-                      offset: Offset(width * _indicator.value, 0),
+                      offset: Offset(
+                        width *
+                            (rtl
+                                ? widget.labels.length - 1 - _indicator.value
+                                : _indicator.value),
+                        0,
+                      ),
                       child: child,
                     ),
                   ),
@@ -105,22 +103,16 @@ class _SlidingSelectorState extends State<SlidingSelector>
                               borderRadius: BorderRadius.circular(24),
                               onTap: () => widget.onSelect(i),
                               child: Center(
-                                child: widget.icons == null
-                                    ? Text(
-                                        widget.labels[i],
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelLarge,
-                                      )
-                                    : Tooltip(
-                                        message: widget.labels[i],
-                                        child: Icon(
-                                          widget.icons![i],
-                                          color: widget.index == i
-                                              ? colors.accentLight
-                                              : colors.textSecondary,
-                                        ),
+                                child: Text(
+                                  widget.labels[i],
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(
+                                        color: widget.index == i
+                                            ? widget.selectedForeground ??
+                                                  colors.textPrimary
+                                            : colors.textSecondary,
                                       ),
+                                ),
                               ),
                             ),
                           ),

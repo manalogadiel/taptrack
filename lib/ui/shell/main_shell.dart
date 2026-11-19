@@ -63,8 +63,11 @@ class _MainShellState extends State<MainShell> {
     if (!mounted) return;
 
     if (courses.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('No course folders')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Create a course folder before starting attendance.'),
+        ),
+      );
       return;
     }
 
@@ -85,7 +88,10 @@ class _MainShellState extends State<MainShell> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Choose Course', style: Theme.of(ctx).textTheme.titleMedium),
+              Text(
+                'Start Attendance For',
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
               const SizedBox(height: 12),
               for (final c in courses)
                 Padding(
@@ -142,7 +148,6 @@ class _MainShellState extends State<MainShell> {
                   _triggerRefresh,
                   widget.onLaunchScanner,
                 ),
-                NavTab.myId => const SizedBox.shrink(),
                 NavTab.settings => widget.settingsTabBuilder(
                   context,
                   _triggerRefresh,

@@ -156,6 +156,44 @@ class ScheduleItem {
   final DateTime updatedAt;
 }
 
+class StudentName {
+  const StudentName({
+    required this.first,
+    required this.last,
+    this.middleInitial = '',
+    this.suffix = '',
+  });
+
+  final String first;
+  final String last;
+  final String middleInitial;
+  final String suffix;
+
+  String get fullName => [
+    first,
+    middleInitial,
+    last,
+    suffix,
+  ].where((part) => part.isNotEmpty).join(' ');
+}
+
+List<String> parseStudentSections(String value) {
+  final sections = <String, String>{};
+  for (final raw in value.split(RegExp(r'[,;\n]'))) {
+    final section = raw.trim();
+    if (section.isNotEmpty) {
+      sections.putIfAbsent(studentSectionKey(section), () => section);
+    }
+  }
+  return sections.values.toList();
+}
+
+String studentSectionKey(String value) => value
+    .trim()
+    .toLowerCase()
+    .replaceFirst(RegExp(r'^(?:section|sec\.?)[\s-]+(?=\S)'), '')
+    .replaceAll(RegExp(r'\s+'), ' ');
+
 class Student {
   const Student({
     required this.id,
@@ -165,6 +203,7 @@ class Student {
     this.nfcUid,
     this.nfcUidHash,
     this.section = '',
+    this.nameParts,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -176,6 +215,8 @@ class Student {
   final String? nfcUid;
   final String? nfcUidHash;
   final String section;
+  final StudentName? nameParts;
+  List<String> get sections => parseStudentSections(section);
   final DateTime createdAt;
   final DateTime updatedAt;
 }

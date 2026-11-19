@@ -6,12 +6,13 @@ class AppDatabase {
   AppDatabase._(this.raw);
 
   final Database raw;
+  static const _schemaVersion = 6;
 
   static Future<AppDatabase> openInMemory() async {
     final db = await databaseFactory.openDatabase(
       inMemoryDatabasePath,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: _schemaVersion,
         singleInstance: false,
         onConfigure: _onConfigure,
         onCreate: _onCreate,
@@ -28,7 +29,7 @@ class AppDatabase {
     final fullPath = p.join(dir, fileName);
     final db = await openDatabase(
       fullPath,
-      version: 2,
+      version: _schemaVersion,
       onConfigure: _onConfigure,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
@@ -53,7 +54,41 @@ class AppDatabase {
       );
       await _createStudentSchedules(db);
     }
+    if (from < 3) {
+      // Stage 1 used this reserved SR code for its built-in local Student Mode
+      // profile. Preserve normal roster and attendance records as roster data.
+      await db.rawUpdate('''
+        UPDATE students
+        SET local_account = 1
+        WHERE sr_code = '00-00000'
+          AND deleted_at IS NULL
+          AND local_account = 0
+          AND nfc_uid IS NULL
+          AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.student_id = students.id)
+          AND NOT EXISTS (SELECT 1 FROM attendance_logs a WHERE a.student_id = students.id)
+      ''');
+    }
+    if (from < 4) await _createProfilePhotos(db);
+    if (from < 5) await _createStudentScheduleCache(db);
+    if (from < 6) {
+      await db.execute('ALTER TABLE students ADD COLUMN name_parts TEXT');
+    }
   }
+
+  static Future<void> _createStudentScheduleCache(Database db) => db.execute('''
+    CREATE TABLE student_schedule_cache (
+      student_id TEXT PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE,
+      etag TEXT NOT NULL,
+      schedules TEXT NOT NULL
+    )
+  ''');
+
+  static Future<void> _createProfilePhotos(Database db) => db.execute('''
+    CREATE TABLE profile_photos (
+      account_id TEXT PRIMARY KEY,
+      image BLOB NOT NULL
+    )
+  ''');
 
   static Future<void> _createStudentSchedules(Database db) => db.execute('''
     CREATE TABLE student_schedules (
@@ -124,6 +159,7 @@ class AppDatabase {
         id TEXT PRIMARY KEY,
         sr_code TEXT NOT NULL UNIQUE,
         full_name TEXT NOT NULL,
+        name_parts TEXT,
         program TEXT NOT NULL,
         section TEXT NOT NULL DEFAULT '',
         local_account INTEGER NOT NULL DEFAULT 0,
@@ -198,6 +234,8 @@ class AppDatabase {
     ''');
 
     await _createStudentSchedules(db);
+    await _createProfilePhotos(db);
+    await _createStudentScheduleCache(db);
     await db.execute('CREATE INDEX idx_students_nfc_uid ON students(nfc_uid)');
     await db.execute(
       'CREATE INDEX idx_schedules_day ON schedules(day_of_week)',

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/nfc_manager_android.dart';
 
@@ -75,6 +76,7 @@ abstract class NfcScannerService {
       await hardwareState() == NfcHardwareState.enabled;
   Future<void> startListening(void Function(String uid) onUid);
   Future<void> stopListening();
+  Future<void> waitForCameraRelease() async {}
 }
 
 /// Read-only hardware NFC listener powered by `nfc_manager`.
@@ -98,6 +100,19 @@ class AndroidNfcService extends NfcScannerService {
       };
     } catch (_) {
       return NfcHardwareState.unsupported;
+    }
+  }
+
+  @override
+  Future<void> waitForCameraRelease() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    const channel = MethodChannel('dev.taptrack.taptrack/nfc');
+    try {
+      await channel.invokeMethod<void>('waitForCameraRelease');
+    } on MissingPluginException {
+      // The native camera bridge is unavailable in some build environments.
+    } on PlatformException {
+      // Attempt to restore the reader even if camera availability is unknown.
     }
   }
 

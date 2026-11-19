@@ -6,8 +6,10 @@ import 'package:taptrack/data/db/app_database.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
+import 'package:taptrack/services/sync/cloud_registration_sync_service.dart';
 import 'package:taptrack/ui/screens/course_folder_screen.dart';
 import 'package:taptrack/ui/screens/home_screen.dart';
+import 'package:taptrack/ui/screens/pdf_viewer_screen.dart';
 import 'package:taptrack/ui/screens/schedule_screen.dart';
 import 'package:taptrack/ui/widgets/schedule_week_grid.dart';
 import 'package:taptrack/ui/screens/settings_screen.dart';
@@ -106,14 +108,83 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Course Folders'), findsNWidgets(2));
-        expect(find.text('CS 3103 • Sec A'), findsNWidgets(2));
-        expect(find.text('IT 2201 • Sec B'), findsNWidgets(2));
+        expect(find.text('CS 3103 • Sec A'), findsOneWidget);
+        expect(find.text('CS 3103  Sec A'), findsOneWidget);
+        expect(find.text('IT 2201 • Sec B'), findsOneWidget);
+        expect(find.text('IT 2201  Sec B'), findsOneWidget);
         expect(find.text('Add New'), findsOneWidget);
         expect(find.text("Today's Overview"), findsOneWidget);
         expect(find.text('Present'), findsNWidgets(2));
         expect(find.text('8:30 AM'), findsOneWidget);
         expect(find.text('1:30 PM'), findsOneWidget);
         expect(find.text('Offline Ready'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Professor filters by section and confirms multiple-section enrollment',
+      (tester) async {
+        final course = await repo.createCourse(
+          professorId: prof.id,
+          code: 'CS 3103',
+          section: 'Sec A',
+          title: 'Operating Systems',
+        );
+        final student = await repo.registerSchoolId(
+          srCode: '24-10001',
+          fullName: 'Juan Dela Cruz',
+          program: 'CS',
+          section: 'CS 3103, IT 1105',
+          nfcUid: '04:01:02:03',
+        );
+        await repo.registerSchoolId(
+          srCode: '24-10002',
+          fullName: 'Maria Santos',
+          program: 'CS',
+          section: 'CS 3201',
+          nfcUid: '04:02:02:03',
+        );
+        var rosterChanges = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CourseFolderScreen(
+              repository: repo,
+              professor: prof,
+              course: course,
+              onStartAttendance: (_) async {},
+              onRosterChanged: () => rosterChanges++,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Students'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add students'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('All sections'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('IT 1105').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Maria Santos'), findsNothing);
+        expect(
+          find.text('Multiple sections. Verify class membership.'),
+          findsOneWidget,
+        );
+        await tester.enterText(find.byType(TextField), '24-10001');
+        await tester.tap(find.text('Juan Dela Cruz'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add selected (1)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Verify class membership'), findsOneWidget);
+        await tester.tap(find.text('Confirm and add'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Juan Dela Cruz'), findsOneWidget);
+        expect(
+          (await repo.listStudentsByCourse(course.id)).single.id,
+          student.id,
+        );
+        expect(rosterChanges, 1);
       },
     );
 
@@ -163,73 +234,203 @@ void main() {
         expect(find.byType(ScheduleWeekGrid), findsOneWidget);
         expect(find.text('Mon'), findsOneWidget);
         expect(find.text('Sun'), findsOneWidget);
+        await tester.tap(find.text('Today'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ScheduleWeekGrid), findsNothing);
       },
     );
 
-    testWidgets('Course folder and settings render core workflows', (
+    testWidgets(
+      'course folder keeps PDFs and Settings keeps registration sync',
+      (tester) async {
+        final c1 = await repo.createCourse(
+          professorId: prof.id,
+          code: 'CS 3103',
+          section: 'Sec A',
+          title: 'Operating Systems',
+        );
+        final s1 = await repo.startSession(c1.id);
+        await repo.registerAndCheckInNfc(
+          sessionId: s1.id,
+          courseId: c1.id,
+          nfcUid: '04:01:02:03',
+          srCode: '24-10001',
+          fullName: 'Juan A. Dela Cruz',
+          program: 'BSCS',
+        );
+        await repo.closeSession(s1.id);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: CourseFolderScreen(
+              repository: repo,
+              professor: prof,
+              course: c1,
+              onStartAttendance: (_) async {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('CS 3103 • Sec A'), findsOneWidget);
+        expect(find.byTooltip('Preview PDF'), findsOneWidget);
+        expect(find.byTooltip('Share PDF'), findsOneWidget);
+        await tester.tap(find.byTooltip('Preview PDF'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.byType(PdfViewerScreen), findsOneWidget);
+        expect(find.text('PDF Preview'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Students'));
+        await tester.pumpAndSettle();
+        expect(find.text('Juan A. Dela Cruz'), findsOneWidget);
+
+        ThemeMode? changedTheme;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: SettingsScreen(
+                repository: repo,
+                pinLockService: pinLock,
+                professor: prof,
+                themeMode: ThemeMode.dark,
+                onThemeModeChanged: (mode) => changedTheme = mode,
+                onLogout: () {},
+                cloud: CloudRegistrationSyncService(
+                  repo,
+                  storage: InMemoryKeyValueStore(),
+                  hostedEndpoint: '',
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Prof. Elena Santos'), findsOneWidget);
+        await tester.tap(find.text('Light'));
+        expect(changedTheme, ThemeMode.light);
+        final sync = find.text('Registration Sync');
+        await tester.ensureVisible(sync);
+        await tester.tap(sync);
+        await tester.pumpAndSettle();
+        expect(find.text('HTTPS endpoint'), findsOneWidget);
+      },
+    );
+
+    testWidgets('hosted registration needs only a profile access token', (
       tester,
     ) async {
-      final c1 = await repo.createCourse(
-        professorId: prof.id,
-        code: 'CS 3103',
-        section: 'Sec A',
-        title: 'Operating Systems',
+      final prof = await repo.saveProfessor(
+        name: 'Prof. Elena Santos',
+        department: 'CS',
+        pinHash: '1234',
       );
-      final s1 = await repo.startSession(c1.id);
-      await repo.registerAndCheckInNfc(
-        sessionId: s1.id,
-        courseId: c1.id,
-        nfcUid: '04:01:02:03',
-        srCode: '24-10001',
-        fullName: 'Juan A. Dela Cruz',
-        program: 'BSCS',
+      final storage = InMemoryKeyValueStore();
+      final old = CloudRegistrationSyncService(
+        repo,
+        storage: storage,
+        hostedEndpoint: '',
       );
-      await repo.closeSession(s1.id);
+      const token = '12345678901234567890123456789012';
+      final stale = CloudRegistrationConnection(
+        'https://old.example/registrations',
+        token,
+      );
+      await old.configure(prof.id, stale);
+      const endpoint = 'https://taptrack.example/registrations';
+      final hosted = CloudRegistrationSyncService(
+        repo,
+        storage: storage,
+        hostedEndpoint: endpoint,
+        deviceRegistration: false,
+      );
+
+      expect(await hosted.connection(prof.id), isNull);
+      expect(() => hosted.configure(prof.id, stale), throwsFormatException);
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: AppTheme.dark(),
-          home: CourseFolderScreen(
-            repository: repo,
-            professor: prof,
-            course: c1,
-            onStartAttendance: (_) async {},
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('CS 3103 • Sec A'), findsOneWidget);
-      await tester.tap(find.text('Students'));
-      await tester.pumpAndSettle();
-      expect(find.text('Juan A. Dela Cruz'), findsOneWidget);
-
-      ThemeMode? changedTheme;
-      var loggedOut = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark(),
           home: Scaffold(
             body: SettingsScreen(
               repository: repo,
               pinLockService: pinLock,
               professor: prof,
               themeMode: ThemeMode.dark,
-              onThemeModeChanged: (mode) => changedTheme = mode,
-              onLogout: () {
-                loggedOut = true;
-              },
+              onThemeModeChanged: (_) {},
+              onLogout: () {},
+              cloud: hosted,
             ),
           ),
         ),
       );
+      final sync = find.text('Registration Sync');
+      await tester.ensureVisible(sync);
+      await tester.tap(sync);
       await tester.pumpAndSettle();
-      expect(find.text('Prof. Elena Santos'), findsOneWidget);
-      await tester.tap(find.text('Light'));
-      expect(changedTheme, ThemeMode.light);
-      expect(find.text('Switch to Student Digital ID'), findsNothing);
-      await tester.tap(find.text('Log Out'));
-      expect(loggedOut, isTrue);
+
+      expect(find.text('HTTPS endpoint'), findsNothing);
+      await tester.enterText(find.byType(TextField), token);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final saved = await hosted.connection(prof.id);
+      expect(saved?.endpoint.toString(), endpoint);
+      expect(saved?.token, token);
+    });
+
+    testWidgets('hosted sync requests approval only for professor devices', (
+      tester,
+    ) async {
+      final professor = await repo.saveProfessor(
+        name: 'Prof. Elena Santos',
+        department: 'CS',
+        pinHash: '1234',
+      );
+      final student = await repo.createStudentAccount(
+        srCode: '24-10000',
+        fullName: 'Student Reyes',
+        program: 'CS',
+        section: 'A',
+      );
+      var opened = 0;
+      for (final role in AppRole.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SettingsScreen(
+                repository: repo,
+                pinLockService: pinLock,
+                professor: role == AppRole.professor ? professor : null,
+                student: role == AppRole.student ? student : null,
+                themeMode: ThemeMode.system,
+                onThemeModeChanged: (_) {},
+                onLogout: () {},
+                cloud: CloudRegistrationSyncService(
+                  repo,
+                  storage: InMemoryKeyValueStore(),
+                  hostedEndpoint: 'https://taptrack.example/registrations',
+                  deviceRegistration: true,
+                ),
+                syncResult: RegistrationSyncResult.unconfigured,
+                onRequestProfessorAccess: () => opened++,
+              ),
+            ),
+          ),
+        );
+        final signIn = find.text(
+          role == AppRole.professor
+              ? 'Request professor access'
+              : 'Registration Sync',
+        );
+        await tester.ensureVisible(signIn);
+        await tester.pump();
+        await tester.tap(signIn);
+        await tester.pumpAndSettle();
+        expect(find.text('Access token'), findsNothing);
+      }
+      expect(opened, 1);
     });
   });
 }

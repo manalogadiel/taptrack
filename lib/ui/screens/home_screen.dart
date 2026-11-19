@@ -503,14 +503,16 @@ class _OverviewSubjectCard extends StatelessWidget {
 
   final CourseOverviewRow row;
 
+  static const _ink = Color(0xFF171D00);
+  static const _mutedInk = Color(0xFF354100);
+
   @override
   Widget build(BuildContext context) {
-    final tt = context.tt;
     return Container(
-      padding: const EdgeInsets.fromLTRB(17, 15, 17, 14),
-      decoration: BoxDecoration(
-        color: tt.surfaceElevated,
-        borderRadius: BorderRadius.circular(29),
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
+      decoration: const BoxDecoration(
+        color: Color(0xFFCCFF00),
+        borderRadius: BorderRadius.all(Radius.circular(38)),
       ),
       child: Column(
         children: [
@@ -522,6 +524,7 @@ class _OverviewSubjectCard extends StatelessWidget {
                       ? row.courseCode
                       : '${row.courseCode}  ${row.section}',
                   style: const TextStyle(
+                    color: _ink,
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                     letterSpacing: -0.2,
@@ -531,10 +534,10 @@ class _OverviewSubjectCard extends StatelessWidget {
               const SizedBox(width: 10),
               Text(
                 row.startTimeLabel,
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 12,
-                  color: tt.textSecondary,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: _mutedInk,
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
             ],
@@ -543,134 +546,40 @@ class _OverviewSubjectCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _OverviewMetric(
-                status: _OverviewStatus.present,
-                color: tt.present,
-                count: row.presentCount,
-              ),
-              _OverviewMetric(
-                status: _OverviewStatus.late,
-                color: tt.late,
-                count: row.lateCount,
-              ),
-              _OverviewMetric(
-                status: _OverviewStatus.absent,
-                color: tt.absent,
-                count: row.absentCount,
-              ),
+              _metric(label: 'Present', count: row.presentCount),
+              _metric(label: 'Late', count: row.lateCount),
+              _metric(label: 'Absent', count: row.absentCount),
             ],
           ),
         ],
       ),
     );
   }
-}
 
-enum _OverviewStatus { present, late, absent }
-
-class _OverviewMetric extends StatelessWidget {
-  const _OverviewMetric({
-    required this.status,
-    required this.color,
-    required this.count,
-  });
-
-  final _OverviewStatus status;
-  final Color color;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    final label = switch (status) {
-      _OverviewStatus.present => 'Present',
-      _OverviewStatus.late => 'Late',
-      _OverviewStatus.absent => 'Absent',
-    };
+  static Widget _metric({required String label, required int count}) {
     return Expanded(
-      child: Wrap(
-        spacing: 5,
-        runSpacing: 3,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      child: Row(
         children: [
-          ExcludeSemantics(
-            child: SizedBox.square(
-              dimension: 22,
-              child: CustomPaint(painter: _AttendanceGlyph(status, color)),
+          Flexible(
+            child: Text(
+              label,
+              style: const TextStyle(color: _mutedInk, fontSize: 12),
             ),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  label,
-                  style: TextStyle(color: tt.textSecondary, fontSize: 12),
-                ),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '$count',
-                style: TextStyle(
-                  color: tt.textPrimary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
+          const SizedBox(width: 4),
+          Text(
+            '$count',
+            style: const TextStyle(
+              color: _ink,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
           ),
         ],
       ),
     );
   }
-}
-
-class _AttendanceGlyph extends CustomPainter {
-  const _AttendanceGlyph(this.status, this.color);
-
-  final _OverviewStatus status;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(7)),
-      Paint()..color = color.withValues(alpha: .13),
-    );
-    final pen = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.65
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    switch (status) {
-      case _OverviewStatus.present:
-        canvas.drawPath(
-          Path()
-            ..moveTo(6.5, 11)
-            ..lineTo(9.5, 14)
-            ..lineTo(15.5, 8),
-          pen,
-        );
-      case _OverviewStatus.late:
-        canvas.drawCircle(const Offset(11, 11), 5.6, pen);
-        canvas.drawPath(
-          Path()
-            ..moveTo(11, 8)
-            ..lineTo(11, 11)
-            ..lineTo(13, 12),
-          pen,
-        );
-      case _OverviewStatus.absent:
-        canvas.drawLine(const Offset(8, 8), const Offset(14, 14), pen);
-        canvas.drawLine(const Offset(14, 8), const Offset(8, 14), pen);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _AttendanceGlyph oldDelegate) =>
-      status != oldDelegate.status || color != oldDelegate.color;
 }
 
 class _CreateCourseSheet extends StatefulWidget {

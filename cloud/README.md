@@ -36,6 +36,21 @@ reused only for the same endpoint. Builds without the flag still allow manual
 endpoint configuration. Never include a profile token or Cloudflare credentials
 in build flags.
 
+## Enable Google sign-in for professors
+
+Create a Google Identity Services **Web application** client. Authorize the
+Worker origin and the redirect URI at `/professor/google-callback`. Configure
+`PROFESSOR_GOOGLE_CLIENT_ID` with the public client ID and
+`PROFESSOR_SIGN_IN_SECRET` with a random secret of at least 32 bytes. The
+Google client secret is unused.
+
+Apply the D1 migrations and add verified professor email addresses, lowercased,
+to `approved_professors`. Set `enabled = 0` on an address to revoke access
+from all of its devices. The first sign-in binds the approved email to its
+Google account ID. The Android build flag
+`--dart-define=TAPTRACK_PROFESSOR_GOOGLE_SIGN_IN=true` replaces the manual
+professor token dialog with Google sign-in on hosted builds.
+
 ## Issue access
 
 Generate one random 32-byte hex token per account. Give the raw token to its

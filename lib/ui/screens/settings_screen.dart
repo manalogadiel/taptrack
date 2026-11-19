@@ -11,6 +11,7 @@ import 'package:taptrack/services/auth/pin_lock_service.dart';
 import 'package:taptrack/services/sync/cloud_registration_sync_service.dart';
 import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
 import 'package:taptrack/ui/widgets/profile_avatar.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Settings for appearance, registration sync, and local accounts.
 class SettingsScreen extends StatefulWidget {
@@ -56,6 +57,34 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _pickingPhoto = false;
   bool _checkingRegistrations = false;
+  bool _openingGoogle = false;
+  bool get _usesGoogle =>
+      widget.professor != null &&
+      (widget.cloud?.usesProfessorGoogleSignIn ?? false);
+
+  Future<void> _signInWithGoogle() async {
+    setState(() => _openingGoogle = true);
+    try {
+      final url = await widget.cloud!.beginProfessorGoogleSignIn(
+        widget.professor!.id,
+      );
+      if (!mounted) return;
+      if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
+        throw StateError('Could not open browser');
+      }
+      if (mounted) widget.onSyncChanged?.call();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Couldn’t start Google sign-in. Try again online.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _openingGoogle = false);
+    }
+  }
 
   Future<void> _checkRegistrations() async {
     setState(() => _checkingRegistrations = true);
@@ -286,12 +315,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ? '${widget.registrationsReceived} updates received'
                             : 'Up to date',
                       RegistrationSyncResult.offline => 'Waiting for internet',
+                      RegistrationSyncResult.awaitingGoogleSignIn =>
+                        'Finish Google sign-in in your browser',
                       RegistrationSyncResult.needsAttention =>
-                        'Check sync settings',
-                      _ => 'Set up sync',
+                        _usesGoogle
+                            ? 'Check sync or sign in again'
+                            : 'Check sync settings',
+                      _ => _usesGoogle ? 'Sign in with Google' : 'Set up sync',
                     }),
                     trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => _syncSettings(context),
+                    onTap: _usesGoogle
+                        ? (_openingGoogle ? null : _signInWithGoogle)
+                        : () => _syncSettings(context),
                   ),
                 if (widget.professor != null &&
                     widget.cloud != null &&

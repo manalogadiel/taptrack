@@ -1,9 +1,10 @@
+import { confirmProfessorSignIn, showProfessorSignIn, startProfessorSignIn } from "./professor-sign-in.mjs";
+
 const headers = {
   "Cache-Control": "no-store",
   "Content-Type": "application/json; charset=utf-8",
   "X-Content-Type-Options": "nosniff",
 };
-
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
 
 async function authenticate(request, db) {
@@ -13,8 +14,14 @@ async function authenticate(request, db) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(match[1]));
   const hash = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   return db.prepare(
-    "SELECT cohort, role, sr_code, section, all_registrations FROM registration_access WHERE token_hash = ? AND revoked = 0",
-  ).bind(hash).first();
+    `SELECT access.cohort, access.role, access.sr_code, access.section, access.all_registrations,
+            access.professor_email
+     FROM registration_access AS access
+     LEFT JOIN approved_professors AS professors ON professors.email = access.professor_email
+     WHERE access.token_hash = ? AND access.revoked = 0
+       AND (access.expires_at IS NULL OR access.expires_at > ?)
+       AND (access.professor_email IS NULL OR professors.enabled = 1)`,
+  ).bind(hash, Math.floor(Date.now() / 1000)).first();
 }
 
 async function readRegistration(request) {
@@ -97,8 +104,23 @@ async function download(db, account, url) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname !== "/registrations") return reply({ error: "Not found" }, 404);
     try {
+      if (url.pathname === "/professor/device" && request.method === "POST") {
+        return await startProfessorSignIn(request, env, reply);
+      }
+      if (url.pathname === "/professor/sign-in" && request.method === "GET") {
+        return await showProfessorSignIn(env, url);
+      }
+      if (url.pathname === "/professor/google-callback" && request.method === "POST") {
+        return await confirmProfessorSignIn(request, env);
+      }
+      if (url.pathname === "/professor/session" && request.method === "GET") {
+        const session = await authenticate(request, env.DB);
+        return session?.professor_email
+          ? reply({ connected: true })
+          : reply({ error: "Unauthorized" }, 401);
+      }
+      if (url.pathname !== "/registrations") return reply({ error: "Not found" }, 404);
       const account = await authenticate(request, env.DB);
       if (!account) return reply({ error: "Unauthorized" }, 401);
       if (request.method === "POST" && account.role === "student") return await submit(request, env.DB, account);

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
@@ -32,7 +34,13 @@ Uri _parseEndpoint(String url) {
   return endpoint;
 }
 
-enum RegistrationSyncResult { unconfigured, synced, offline, needsAttention }
+enum RegistrationSyncResult {
+  unconfigured,
+  awaitingGoogleSignIn,
+  synced,
+  offline,
+  needsAttention,
+}
 
 class CloudRegistrationSyncService {
   CloudRegistrationSyncService(
@@ -40,6 +48,9 @@ class CloudRegistrationSyncService {
     KeyValueStore? storage,
     String hostedEndpoint = const String.fromEnvironment(
       'TAPTRACK_REGISTRATION_URL',
+    ),
+    this.professorGoogleSignIn = const bool.fromEnvironment(
+      'TAPTRACK_PROFESSOR_GOOGLE_SIGN_IN',
     ),
   }) : _storage = storage ?? SecureKeyValueStore(),
        hostedEndpoint = hostedEndpoint.trim().isEmpty
@@ -49,8 +60,101 @@ class CloudRegistrationSyncService {
   final TapTrackRepository repository;
   final Uri? hostedEndpoint;
   final KeyValueStore _storage;
+  final bool professorGoogleSignIn;
+  bool get usesProfessorGoogleSignIn =>
+      professorGoogleSignIn && hostedEndpoint != null;
 
   String _key(String profile) => 'taptrack.registration.sync.$profile';
+  String _pendingKey(String profile) => '${_key(profile)}.google';
+
+  Future<Uri> beginProfessorGoogleSignIn(String profile) async {
+    final endpoint = hostedEndpoint;
+    if (!usesProfessorGoogleSignIn || endpoint == null) {
+      throw StateError('Google sign-in is unavailable');
+    }
+    final random = Random.secure();
+    final token = List.generate(
+      32,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    final hash = sha256.convert(utf8.encode(token)).toString();
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final response = await _request(
+        client,
+        null,
+        'POST',
+        endpoint.replace(path: '/professor/device'),
+        null,
+        extraHeaders: {'X-TapTrack-Sign-In': hash},
+      );
+      if (response.status != 201) {
+        throw const FormatException('Google sign-in is unavailable');
+      }
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      final ticket = body['ticket'] as String;
+      final parts = ticket.split('.');
+      if (parts.length != 3 ||
+          parts.first != hash ||
+          !RegExp(r'^[a-f0-9]{64}$').hasMatch(parts.last)) {
+        throw const FormatException('Invalid sign-in ticket');
+      }
+      await _storage.write(
+        _pendingKey(profile),
+        jsonEncode({
+          'url': endpoint.toString(),
+          'token': token,
+          'expires': int.parse(parts[1]),
+        }),
+      );
+      return endpoint.replace(
+        path: '/professor/sign-in',
+        queryParameters: {'ticket': ticket},
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<bool> _completeProfessorGoogleSignIn(
+    HttpClient client,
+    String profile,
+    bool Function() isCurrent,
+  ) async {
+    final pending = await _storage.read(_pendingKey(profile));
+    if (pending == null || !isCurrent()) return false;
+    final saved = jsonDecode(pending) as Map<String, dynamic>;
+    final hosted = hostedEndpoint!;
+    if (saved['url'] != hosted.toString()) return false;
+    final candidate = CloudRegistrationConnection(
+      hosted.toString(),
+      saved['token'] as String,
+    );
+    final response = await _request(
+      client,
+      candidate,
+      'GET',
+      hosted.replace(path: '/professor/session'),
+      null,
+    );
+    if (!isCurrent() || await _storage.read(_pendingKey(profile)) != pending) {
+      return false;
+    }
+    if (response.status == 200) {
+      await configure(profile, candidate);
+      await _storage.delete(_pendingKey(profile));
+      return false;
+    }
+    if (response.status != 401) {
+      throw const FormatException('Sign-in check failed');
+    }
+    if ((saved['expires'] as int) >
+        DateTime.now().millisecondsSinceEpoch ~/ 1000) {
+      return true;
+    }
+    await _storage.delete(_pendingKey(profile));
+    return false;
+  }
 
   Future<CloudRegistrationConnection?> connection(String profile) async {
     final raw = await _storage.read(_key(profile));
@@ -89,10 +193,18 @@ class CloudRegistrationSyncService {
     required bool Function() isCurrent,
     void Function(int)? onDownloaded,
   }) async {
-    final settings = await connection(profile);
-    if (settings == null) return RegistrationSyncResult.unconfigured;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
+      final awaitingSignIn =
+          role == AppRole.professor &&
+          usesProfessorGoogleSignIn &&
+          await _completeProfessorGoogleSignIn(client, profile, isCurrent);
+      final settings = await connection(profile);
+      if (settings == null) {
+        return awaitingSignIn
+            ? RegistrationSyncResult.awaitingGoogleSignIn
+            : RegistrationSyncResult.unconfigured;
+      }
       final bool hasConflicts;
       if (role == AppRole.student) {
         hasConflicts = await _push(client, settings, profile, isCurrent);
@@ -233,19 +345,23 @@ class CloudRegistrationSyncService {
 
   Future<({int status, String body})> _request(
     HttpClient client,
-    CloudRegistrationConnection settings,
+    CloudRegistrationConnection? settings,
     String method,
     Uri url,
-    Map<String, Object?>? payload,
-  ) async {
+    Map<String, Object?>? payload, {
+    Map<String, String> extraHeaders = const {},
+  }) async {
     final request = await client
         .openUrl(method, url)
         .timeout(const Duration(seconds: 8));
     request.followRedirects = false;
-    request.headers.set(
-      HttpHeaders.authorizationHeader,
-      'Bearer ${settings.token}',
-    );
+    if (settings != null) {
+      request.headers.set(
+        HttpHeaders.authorizationHeader,
+        'Bearer ${settings.token}',
+      );
+    }
+    extraHeaders.forEach(request.headers.set);
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
     if (payload != null) {
       request.headers.contentType = ContentType.json;

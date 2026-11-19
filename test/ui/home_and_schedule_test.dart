@@ -278,6 +278,7 @@ void main() {
         repo,
         storage: storage,
         hostedEndpoint: endpoint,
+        professorGoogleSignIn: false,
       );
 
       expect(await hosted.connection(prof.id), isNull);
@@ -310,6 +311,39 @@ void main() {
       final saved = await hosted.connection(prof.id);
       expect(saved?.endpoint.toString(), endpoint);
       expect(saved?.token, token);
+    });
+
+    testWidgets('professor Google sign-in displays the Google action', (
+      tester,
+    ) async {
+      final professor = await repo.saveProfessor(
+        name: 'Prof. Elena Santos',
+        department: 'CS',
+        pinHash: '1234',
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SettingsScreen(
+              repository: repo,
+              pinLockService: pinLock,
+              professor: professor,
+              themeMode: ThemeMode.system,
+              onThemeModeChanged: (_) {},
+              onLogout: () {},
+              cloud: CloudRegistrationSyncService(
+                repo,
+                storage: InMemoryKeyValueStore(),
+                hostedEndpoint: 'https://taptrack.example/registrations',
+                professorGoogleSignIn: true,
+              ),
+              syncResult: RegistrationSyncResult.unconfigured,
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Sign in with Google'), findsOneWidget);
+      expect(find.text('Access token'), findsNothing);
     });
   });
 }

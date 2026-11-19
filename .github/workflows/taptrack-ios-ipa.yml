@@ -14,14 +14,14 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 12
     env:
-      SOURCE_REVISION: f75ed3f42c81dfbfa8dcecd7f1ca33ed69c28fe4
+      SOURCE_REVISION: 823910b96091465b274b4d2908f0fdf2330a4a4f
       FLUTTER_VERSION: 3.47.4
       TAPTRACK_REGISTRATION_URL: https://taptrack-registration.gadielmanalo19.workers.dev/registrations
     steps:
       - name: Check out the TapTrack source revision
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: f75ed3f42c81dfbfa8dcecd7f1ca33ed69c28fe4
+          ref: 823910b96091465b274b4d2908f0fdf2330a4a4f
           persist-credentials: false
 
       - name: Set up Flutter
@@ -54,15 +54,15 @@ jobs:
           package="$RUNNER_TEMP/taptrack-ipa"
           mkdir -p "$package/Payload"
           ditto "$app" "$package/Payload/Runner.app"
-          ipa="$GITHUB_WORKSPACE/TapTrack-1.0.0-f75ed3f-unsigned.ipa"
+          ipa="$GITHUB_WORKSPACE/TapTrack-1.0.0-823910b-unsigned.ipa"
           ditto -c -k --norsrc --keepParent "$package/Payload" "$ipa"
           unzip -tq "$ipa"
 
       - name: Upload the IPA
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: TapTrack-iOS-f75ed3f
-          path: TapTrack-1.0.0-f75ed3f-unsigned.ipa
+          name: TapTrack-iOS-823910b
+          path: TapTrack-1.0.0-823910b-unsigned.ipa
           if-no-files-found: error
           retention-days: 1
           compression-level: 0

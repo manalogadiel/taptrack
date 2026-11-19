@@ -55,7 +55,7 @@ void main() {
 
       final migrated = await AppDatabase.openDefault(fileName: 'legacy.db');
       try {
-        expect(await migrated.raw.getVersion(), 4);
+        expect(await migrated.raw.getVersion(), 5);
         final students = await migrated.raw.query('students');
         final student = students.singleWhere((row) => row['id'] == 'student');
         final demo = students.singleWhere((row) => row['id'] == 'demo');
@@ -104,6 +104,7 @@ void main() {
       nfcUid: '04:AA:BB:CC',
     );
     await before.raw.execute('DROP TABLE profile_photos');
+    await before.raw.execute('DROP TABLE student_schedule_cache');
     await before.raw.setVersion(2);
     await before.close();
 
@@ -112,7 +113,7 @@ void main() {
       final students = await TapTrackRepository(after)
           .listStudents(localAccountsOnly: true);
       expect(students.single.id, demo.id);
-      expect(await after.raw.getVersion(), 4);
+      expect(await after.raw.getVersion(), 5);
     } finally {
       await after.close();
     }
@@ -470,6 +471,33 @@ void main() {
           'CS101',
         );
         expect(await repo.listStudentSchedules(second.id), isEmpty);
+
+        final now = DateTime(2026);
+        await repo.saveStudentScheduleCache(first.id, 'v1', [
+          ScheduleItem(
+            id: 'meeting',
+            courseId: 'shared-course',
+            courseCode: draft.courseCode,
+            courseSection: draft.section,
+            courseTitle: draft.courseTitle,
+            dayOfWeek: draft.dayOfWeek,
+            startTime: draft.startTime,
+            endTime: draft.endTime,
+            room: 'Updated room',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        ]);
+        expect(await repo.studentScheduleTag(first.id), 'v1');
+        expect(await repo.studentScheduleTag(second.id), isNull);
+        expect(
+          (await repo.listStudentSchedules(first.id)).single.room,
+          'Updated room',
+        );
+        expect(await repo.listStudentSchedules(second.id), isEmpty);
+        await repo.saveStudentScheduleCache(first.id, 'v2', []);
+        expect(await repo.studentScheduleTag(first.id), 'v2');
+        expect((await repo.listStudentSchedules(first.id)).single.room, 'R1');
       },
     );
     test(

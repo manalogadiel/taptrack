@@ -122,6 +122,54 @@ void main() {
     );
 
     testWidgets(
+      'Professor enrolls a registered student from the class folder',
+      (tester) async {
+        final course = await repo.createCourse(
+          professorId: prof.id,
+          code: 'CS 3103',
+          section: 'Sec A',
+          title: 'Operating Systems',
+        );
+        final student = await repo.registerSchoolId(
+          srCode: '24-10001',
+          fullName: 'Juan Dela Cruz',
+          program: 'CS',
+          section: 'Sec A',
+          nfcUid: '04:01:02:03',
+        );
+        var rosterChanges = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: CourseFolderScreen(
+              repository: repo,
+              professor: prof,
+              course: course,
+              onStartAttendance: (_) async {},
+              onRosterChanged: () => rosterChanges++,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Students'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add students'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), '24-10001');
+        await tester.tap(find.text('Juan Dela Cruz'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add selected (1)'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Juan Dela Cruz'), findsOneWidget);
+        expect(
+          (await repo.listStudentsByCourse(course.id)).single.id,
+          student.id,
+        );
+        expect(rosterChanges, 1);
+      },
+    );
+
+    testWidgets(
       'ScheduleScreen imports Schediel JSON and launches attendance',
       (tester) async {
         final wednesday = DateTime(2026, 11, 18, 8, 0);

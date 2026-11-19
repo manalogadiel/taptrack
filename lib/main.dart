@@ -16,6 +16,7 @@ import 'package:taptrack/ui/screens/scanner_screen.dart';
 import 'package:taptrack/ui/screens/schedule_screen.dart';
 import 'package:taptrack/ui/screens/settings_screen.dart';
 import 'package:taptrack/ui/screens/student_digital_id_screen.dart';
+import 'package:taptrack/ui/screens/student_schedule_screen.dart';
 import 'package:taptrack/ui/shell/main_shell.dart';
 import 'package:taptrack/ui/widgets/register_student.dart';
 
@@ -55,6 +56,7 @@ class TapTrackApp extends StatefulWidget {
 class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
   final _widgetService = HomeWidgetSnapshotService();
+  final _studentSchedules = ValueNotifier<List<ScheduleItem>>(const []);
   ThemeMode _themeMode = ThemeMode.system;
   bool _loading = true;
   Professor? _professor;
@@ -87,6 +89,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _widgetService.stopListening();
+    _studentSchedules.dispose();
     _syncTimer?.cancel();
     super.dispose();
   }
@@ -174,6 +177,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
         role: role,
         profile: profile,
         isCurrent: current,
+        onSchedulesChanged: () => unawaited(_publishWidget()),
         onDownloaded: (count) {
           if (count > 0 && current()) {
             setState(() => _registrationsReceived = count);
@@ -207,6 +211,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
         ? await widget.repository.listStudentSchedules(student.id)
         : const <ScheduleItem>[];
     if (mounted && request == _snapshotRequest) {
+      _studentSchedules.value = student == null ? const [] : items;
       await _widgetService.publish(role, items);
     }
   }
@@ -252,7 +257,23 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
     }
   }
 
-  void _scheduleChanged() => unawaited(_publishWidget());
+  void _scheduleChanged() {
+    unawaited(_publishWidget());
+    unawaited(_syncRegistrations());
+  }
+
+  void _openStudentSchedule(BuildContext context, Student student) {
+    unawaited(_publishWidget());
+    unawaited(_syncRegistrations());
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => StudentScheduleScreen(
+          schedule: _studentSchedules,
+          idRegistered: student.nfcUid != null,
+        ),
+      ),
+    );
+  }
 
   Future<void> _requestProfessorAccess(BuildContext context) async {
     final cloud = widget.cloud;
@@ -336,6 +357,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
     }
     return StudentDigitalIdScreen(
       student: student,
+      onSchedule: () => _openStudentSchedule(context, student),
       profilePhoto: _profilePhoto,
       onSettings: () => setState(() => _studentSettings = true),
       onRegister: () => _registerCard(context, student),

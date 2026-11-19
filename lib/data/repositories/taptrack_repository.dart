@@ -1126,6 +1126,51 @@ class TapTrackRepository {
     );
   }
 
+  Future<String?> studentScheduleTag(String id) async {
+    final rows = await _db.query(
+      'student_schedule_cache',
+      columns: ['etag'],
+      where: 'student_id = ?',
+      whereArgs: [id],
+    );
+    return rows.isEmpty ? null : rows.single['etag'] as String;
+  }
+
+  Future<void> saveStudentScheduleCache(
+    String id,
+    String etag,
+    List<ScheduleItem> schedules,
+  ) async {
+    await _db.insert('student_schedule_cache', {
+      'student_id': id,
+      'etag': etag,
+      'schedules': jsonEncode([
+        for (final item in schedules)
+          {
+            'id': item.id,
+            'course_id': item.courseId,
+            'course_code': item.courseCode,
+            'course_section': item.courseSection,
+            'course_title': item.courseTitle,
+            'day_of_week': item.dayOfWeek,
+            'start_time': item.startTime,
+            'end_time': item.endTime,
+            'room': item.room,
+            'created_at': item.createdAt.toIso8601String(),
+            'updated_at': item.updatedAt.toIso8601String(),
+          },
+      ]),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> clearStudentScheduleCache(String id) async {
+    await _db.delete(
+      'student_schedule_cache',
+      where: 'student_id = ?',
+      whereArgs: [id],
+    );
+  }
+
   Future<List<ScheduleItem>> listStudentSchedules(String id) async {
     final rows = await _db.rawQuery(
       """
@@ -1137,25 +1182,37 @@ class TapTrackRepository {
     """,
       [id],
     );
-    final items = rows.map(_mapSchedule).toList();
+    final cached = await _db.query(
+      'student_schedule_cache',
+      columns: ['schedules'],
+      where: 'student_id = ?',
+      whereArgs: [id],
+    );
+    final Map<(String?, String?, int, String), ScheduleItem> items = {};
+    void add(ScheduleItem item) => items.putIfAbsent((
+      item.courseCode,
+      item.courseSection,
+      item.dayOfWeek,
+      item.startTime,
+    ), () => item);
+    if (cached.isNotEmpty) {
+      final meetings = jsonDecode(cached.single['schedules'] as String) as List;
+      for (final meeting in meetings.cast<Map<String, Object?>>()) {
+        add(_mapSchedule(meeting));
+      }
+    }
+    for (final row in rows) {
+      add(_mapSchedule(row));
+    }
     final imported = await _db.query(
       'student_schedules',
       where: 'student_id = ?',
       whereArgs: [id],
     );
     for (final row in imported) {
-      final item = _mapSchedule({...row, 'course_id': row['id']});
-      if (!items.any(
-        (i) =>
-            i.courseCode == item.courseCode &&
-            i.courseSection == item.courseSection &&
-            i.dayOfWeek == item.dayOfWeek &&
-            i.startTime == item.startTime,
-      )) {
-        items.add(item);
-      }
+      add(_mapSchedule({...row, 'course_id': row['id']}));
     }
-    return items..sort((a, b) {
+    return items.values.toList()..sort((a, b) {
       final day = a.dayOfWeek.compareTo(b.dayOfWeek);
       return day == 0 ? a.startTime.compareTo(b.startTime) : day;
     });

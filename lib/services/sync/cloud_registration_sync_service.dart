@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
@@ -154,6 +155,7 @@ class CloudRegistrationSyncService {
     required String profile,
     required bool Function() isCurrent,
     void Function(int)? onDownloaded,
+    void Function()? onSchedulesChanged,
   }) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
@@ -184,6 +186,15 @@ class CloudRegistrationSyncService {
           isCurrent,
           useDevice: device != null,
         );
+        if (device != null && isCurrent()) {
+          final changed = await _downloadSchedules(
+            client,
+            device,
+            profile,
+            isCurrent,
+          );
+          if (changed && isCurrent()) onSchedulesChanged?.call();
+        }
       } else {
         final received = await _pull(
           client,
@@ -195,6 +206,9 @@ class CloudRegistrationSyncService {
         if (received.blocked != null) return received.blocked!;
         hasConflicts = received.conflicts;
         if (isCurrent()) onDownloaded?.call(received.count);
+        if (device != null && isCurrent()) {
+          await _publishSchedules(client, device, profile, isCurrent);
+        }
       }
       return hasConflicts
           ? RegistrationSyncResult.needsAttention
@@ -340,6 +354,122 @@ class CloudRegistrationSyncService {
     return (conflicts: conflicts, count: count, blocked: null);
   }
 
+  Future<void> _publishSchedules(
+    HttpClient client,
+    CloudRegistrationConnection connection,
+    String profile,
+    bool Function() isCurrent,
+  ) async {
+    final courses = await repository.listCoursesByProfessor(profile);
+    final schedules = await repository.listAllSchedules(profile);
+    final scheduleByCourse = <String, List<ScheduleItem>>{};
+    for (final meeting in schedules) {
+      (scheduleByCourse[meeting.courseId] ??= []).add(meeting);
+    }
+    final endpoint = connection.endpoint.replace(
+      path: '/professor/class-schedule',
+    );
+    final scope = sha256.convert(
+      utf8.encode('${connection.endpoint}|${connection.token}'),
+    );
+    final uidFormat = RegExp(
+      r'^[0-9a-f]{2}(?::[0-9a-f]{2}){3,9}$',
+      caseSensitive: false,
+    );
+    for (final course in courses) {
+      if (!isCurrent()) return;
+      final students = await repository.listStudentsByCourse(course.id);
+      final meetings = scheduleByCourse[course.id] ?? const <ScheduleItem>[];
+      final payload = {
+        'course_id': course.id,
+        'course_code': course.code,
+        'course_section': course.section,
+        'course_title': course.title,
+        'meetings': [
+          for (final meeting in meetings)
+            {
+              'id': meeting.id,
+              'day_of_week': meeting.dayOfWeek,
+              'start_time': meeting.startTime,
+              'end_time': meeting.endTime,
+              'room': meeting.room,
+            },
+        ],
+        'members': [
+          for (final student in students)
+            if (student.nfcUid != null && uidFormat.hasMatch(student.nfcUid!))
+              {'sr_code': student.srCode, 'nfc_uid': student.nfcUid},
+        ],
+      };
+      final key = '${_key(profile)}.classSchedule.$scope.${course.id}';
+      final digest = sha256
+          .convert(utf8.encode(jsonEncode(payload)))
+          .toString();
+      final lastPublished = await _storage.read(key);
+      if (!isCurrent()) return;
+      if (lastPublished == digest) continue;
+      final reply = await _request(
+        client,
+        connection,
+        'PUT',
+        endpoint,
+        payload,
+      );
+      if (reply.status != 200) {
+        throw const FormatException('Could not share class schedule');
+      }
+      await _storage.write(key, digest);
+    }
+  }
+
+  Future<bool> _downloadSchedules(
+    HttpClient client,
+    CloudRegistrationConnection connection,
+    String profile,
+    bool Function() isCurrent,
+  ) async {
+    final tag = await repository.studentScheduleTag(profile);
+    if (!isCurrent()) return false;
+    final response = await _request(
+      client,
+      connection,
+      'GET',
+      connection.endpoint.replace(path: '/student/schedules'),
+      null,
+      ifNoneMatch: tag,
+    );
+    if (!isCurrent() || response.status == 304) return false;
+    if (response.status == 401) {
+      if (tag == null) return false;
+      await repository.clearStudentScheduleCache(profile);
+      return true;
+    }
+    if (response.status != 200 || response.etag == null) {
+      throw const FormatException('Could not download class schedules');
+    }
+    final body = jsonDecode(response.body) as Map<String, dynamic>;
+    final meetings = (body['schedules'] as List).cast<Map<String, dynamic>>();
+    final syncedAt = DateTime.now();
+    final items = <ScheduleItem>[
+      for (final row in meetings)
+        ScheduleItem(
+          id: _field(row, 'id', 80),
+          courseId: _field(row, 'course_id', 80),
+          courseCode: _field(row, 'course_code', 100),
+          courseSection: _field(row, 'course_section', 100),
+          courseTitle: _field(row, 'course_title', 200),
+          dayOfWeek: row['day_of_week'] as int,
+          startTime: _field(row, 'start_time', 5),
+          endTime: _field(row, 'end_time', 5),
+          room: row['room'] as String,
+          createdAt: syncedAt,
+          updatedAt: syncedAt,
+        ),
+    ];
+    await repository.saveStudentScheduleCache(profile, response.etag!, items);
+    return true;
+  }
+
   String _field(Map<String, dynamic> row, String key, int max) {
     final value = row[key] as String;
     if (value.trim().isEmpty || value.length > max) {
@@ -348,13 +478,14 @@ class CloudRegistrationSyncService {
     return value;
   }
 
-  Future<({int status, String body})> _request(
+  Future<({int status, String body, String? etag})> _request(
     HttpClient client,
     CloudRegistrationConnection settings,
     String method,
     Uri url,
-    Map<String, Object?>? payload,
-  ) async {
+    Map<String, Object?>? payload, {
+    String? ifNoneMatch,
+  }) async {
     final request = await client
         .openUrl(method, url)
         .timeout(const Duration(seconds: 8));
@@ -364,6 +495,9 @@ class CloudRegistrationSyncService {
       'Bearer ${settings.token}',
     );
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    if (ifNoneMatch != null) {
+      request.headers.set(HttpHeaders.ifNoneMatchHeader, ifNoneMatch);
+    }
     if (payload != null) {
       request.headers.contentType = ContentType.json;
       request.write(jsonEncode(payload));
@@ -378,7 +512,11 @@ class CloudRegistrationSyncService {
       bytes.addAll(chunk);
       if (bytes.length > 256 * 1024) throw const FormatException();
     }
-    return (status: response.statusCode, body: utf8.decode(bytes));
+    return (
+      status: response.statusCode,
+      body: utf8.decode(bytes),
+      etag: response.headers.value(HttpHeaders.etagHeader),
+    );
   }
 }
 

@@ -85,7 +85,7 @@ test("device registration syncs students automatically and requires professor ap
   try {
     for (const migration of [
       "0001_registrations", "0002_registration_updates", "0003_professor_sign_in",
-      "0004_student_google_sign_in", "0005_device_registration",
+      "0004_student_google_sign_in", "0005_device_registration", "0006_class_schedule_sync",
     ]) {
       sqlite.exec(readFileSync(new URL("./migrations/" + migration + ".sql", import.meta.url), "utf8"));
     }
@@ -93,6 +93,18 @@ test("device registration syncs students automatically and requires professor ap
     const env = {
       DEVICE_REGISTRATION_LIMIT: { async limit() { return { success: allowRequests }; } },
       DB: {
+        async batch(statements) {
+          sqlite.exec("BEGIN");
+          try {
+            const results = [];
+            for (const statement of statements) results.push(await statement.run());
+            sqlite.exec("COMMIT");
+            return results;
+          } catch (error) {
+            sqlite.exec("ROLLBACK");
+            throw error;
+          }
+        },
         prepare(query) {
           const statement = sqlite.prepare(query);
           return { bind(...args) {
@@ -114,9 +126,9 @@ test("device registration syncs students automatically and requires professor ap
       nfc_uid: "04:12:23:34",
     };
     const update = { ...first, id: "32345678-1234-1234-1234-123456789abc", full_name: "Edited Student" };
-    const request = (path, auth, body) => worker.fetch(new Request("https://test.invalid" + path, {
-      method: body === undefined ? "GET" : "POST",
-      headers: auth ? { Authorization: "Bearer " + auth } : {},
+    const request = (path, auth, body, method = body === undefined ? "GET" : "POST", headers = {}) => worker.fetch(new Request("https://test.invalid" + path, {
+      method,
+      headers: { ...headers, ...(auth ? { Authorization: "Bearer " + auth } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     }), env);
     const submit = (auth, row) => request("/student/registrations", auth, row);
@@ -134,6 +146,20 @@ test("device registration syncs students automatically and requires professor ap
     assert.equal((await request("/professor/devices", professor, { name: "Professor" })).status, 201);
     assert.equal((await request("/professor/devices", professor, { name: "Professor" })).status, 200);
     assert.equal((await feed(professor)).status, 202);
+    const schedules = (auth, headers) => request("/student/schedules", auth, undefined, "GET", headers);
+    const publish = (auth, data) => request("/professor/class-schedule", auth, data, "PUT");
+    const meeting = {
+      id: "slot", day_of_week: 2, start_time: "08:00", end_time: "09:30", room: "Lab 2",
+    };
+    const member = { sr_code: first.sr_code, nfc_uid: first.nfc_uid };
+    const course = {
+      course_id: "course", course_code: "CS 101", course_section: "A", course_title: "Computing",
+      meetings: [meeting], members: [member],
+    };
+    assert.equal((await publish(professor, course)).status, 403);
+    assert.equal((await publish(student, course)).status, 403);
+    assert.equal((await schedules(otherStudent)).status, 401);
+    assert.deepEqual(await (await schedules(student)).json(), { schedules: [] });
     sqlite.prepare("UPDATE professor_devices SET status = 'approved' WHERE token_hash = ?")
       .run(createHash("sha256").update(professor).digest("hex"));
     const originalPage = await (await feed(professor)).json();
@@ -145,7 +171,40 @@ test("device registration syncs students automatically and requires professor ap
     const newPage = await (await feed(professor, originalPage.next)).json();
     assert.deepEqual(newPage.registrations, [update]);
     assert.deepEqual((await (await feed(professor, newPage.next)).json()).registrations, []);
+    assert.equal((await submit(otherStudent, {
+      ...first, id: "42345678-1234-1234-1234-123456789abc", sr_code: "26-102", nfc_uid: "04:01:02:03",
+    })).status, 201);
+    assert.equal((await publish(professor, course)).status, 200);
+    const schedule = await schedules(student);
+    const etag = schedule.headers.get("ETag");
+    assert.ok(etag);
+    const received = {
+      ...meeting, course_id: course.course_id, course_code: course.course_code,
+      course_section: course.course_section, course_title: course.course_title,
+    };
+    assert.deepEqual(await schedule.json(), { schedules: [received] });
+    assert.equal((await schedules(student, { "If-None-Match": etag })).status, 304);
+    assert.deepEqual(await (await schedules(otherStudent)).json(), { schedules: [] });
+    assert.equal((await publish(professor, {
+      ...course, meetings: [{ ...meeting, start_time: "24:00" }],
+    })).status, 400);
+    assert.equal((await schedules(student, { "If-None-Match": etag })).status, 304);
+    assert.equal((await publish(professor, {
+      ...course, meetings: [{ ...meeting, room: "Lab 3" }],
+    })).status, 200);
+    assert.deepEqual(await (await schedules(student, { "If-None-Match": etag })).json(),
+      { schedules: [{ ...received, room: "Lab 3" }] });
+    assert.equal((await publish(professor, {
+      ...course, members: [{ ...member, nfc_uid: "04:01:02:03" }],
+    })).status, 200);
+    assert.deepEqual(await (await schedules(student)).json(), { schedules: [] });
+    assert.deepEqual(await (await schedules(otherStudent)).json(), { schedules: [] });
+    assert.equal((await publish(professor, course)).status, 200);
+    assert.equal((await publish(professor, { ...course, members: [] })).status, 200);
+    assert.deepEqual(await (await schedules(student)).json(), { schedules: [] });
+    assert.equal((await publish(professor, course)).status, 200);
     sqlite.prepare("UPDATE professor_devices SET status = 'revoked'").run();
+    assert.deepEqual(await (await schedules(student)).json(), { schedules: [] });
     assert.equal((await feed(professor)).status, 403);
     assert.equal((await request("/professor/devices", professor, { name: "Professor" })).status, 403);
   } finally {

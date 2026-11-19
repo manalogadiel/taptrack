@@ -6,6 +6,7 @@ import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/pdf/attendance_pdf_service.dart';
 import 'package:taptrack/ui/screens/pdf_viewer_screen.dart';
+import 'package:taptrack/ui/screens/roster_picker_screen.dart';
 
 /// Course detail folder showing past Attendance Sessions and enrolled Students.
 class CourseFolderScreen extends StatefulWidget {
@@ -15,12 +16,14 @@ class CourseFolderScreen extends StatefulWidget {
     required this.professor,
     required this.course,
     required this.onStartAttendance,
+    this.onRosterChanged,
   });
 
   final TapTrackRepository repository;
   final Professor professor;
   final Course course;
   final Future<void> Function(Course course) onStartAttendance;
+  final VoidCallback? onRosterChanged;
 
   @override
   State<CourseFolderScreen> createState() => _CourseFolderScreenState();
@@ -275,16 +278,46 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
     );
   }
 
-  Widget _buildStudentsList(TapTrackColors tt) {
-    if (_students.isEmpty) {
-      return Center(
-        child: Text(
-          'Students appear here automatically when they check in.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: tt.textSecondary),
+  Future<void> _addStudents() async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => RosterPickerScreen(
+          repository: widget.repository,
+          course: widget.course,
         ),
-      );
-    }
+      ),
+    );
+    if (!mounted || changed != true) return;
+    widget.onRosterChanged?.call();
+    await _loadFolder();
+  }
+
+  Widget _buildStudentsList(TapTrackColors tt) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Align(
+        alignment: Alignment.centerRight,
+        child: FilledButton.tonalIcon(
+          onPressed: _addStudents,
+          icon: const Icon(Icons.person_add_alt_1_rounded),
+          label: const Text('Add students'),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Expanded(
+        child: _students.isEmpty
+            ? Center(
+                child: Text(
+                  'No students enrolled yet.',
+                  style: TextStyle(color: tt.textSecondary),
+                ),
+              )
+            : _buildRoster(tt),
+      ),
+    ],
+  );
+
+  Widget _buildRoster(TapTrackColors tt) {
     return ListView.separated(
       itemCount: _students.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),

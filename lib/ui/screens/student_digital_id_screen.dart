@@ -15,6 +15,7 @@ class StudentDigitalIdScreen extends StatefulWidget {
     required this.student,
     required this.onSettings,
     this.onRegister,
+    this.onSchedule,
     this.onEditProfile,
     this.clock,
     this.profilePhoto,
@@ -23,6 +24,7 @@ class StudentDigitalIdScreen extends StatefulWidget {
   final Student student;
   final VoidCallback onSettings;
   final VoidCallback? onRegister;
+  final VoidCallback? onSchedule;
   final VoidCallback? onEditProfile;
   final DateTime Function()? clock;
   final Uint8List? profilePhoto;
@@ -86,12 +88,19 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
           child: ListView(
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
                     'Digital ID',
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
+                  const Spacer(),
+                  if (widget.onSchedule != null)
+                    IconButton(
+                      tooltip: 'Schedule',
+                      onPressed: widget.onSchedule,
+                      icon: const Icon(Icons.calendar_month_outlined),
+                      color: tt.textSecondary,
+                    ),
                   TextButton.icon(
                     key: const Key('student_settings_btn'),
                     onPressed: widget.onSettings,

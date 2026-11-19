@@ -25,7 +25,7 @@ async function authenticate(hash, db) {
   ).bind(hash, now).first();
 }
 
-async function readJsonObject(request) {
+async function readJsonObject(request, maxBytes = 4096) {
   if (!request.body) return null;
   const reader = request.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -36,7 +36,7 @@ async function readJsonObject(request) {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.length;
-      if (size > 4096) {
+      if (size > maxBytes) {
         await reader.cancel();
         return null;
       }
@@ -146,6 +146,96 @@ async function download(db, account, url) {
   });
 }
 
+const validText = (value, max) =>
+  typeof value === "string" && value.trim().length > 0 && value.length <= max;
+const validUid = (value) =>
+  typeof value === "string" && /^[0-9a-f]{2}(?::[0-9a-f]{2}){3,9}$/i.test(value);
+const validTime = (value) =>
+  typeof value === "string" && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(value);
+
+async function publishClassSchedule(request, env, hash) {
+  const { DB: db } = env;
+  if ((await professorDevice(db, hash))?.status !== "approved") {
+    return reply({ error: "Professor approval required" }, 403);
+  }
+  const data = await readJsonObject(request, 128 * 1024);
+  if (!data ||
+      !validText(data.course_id, 80) ||
+      !validText(data.course_code, 100) ||
+      !validText(data.course_section, 100) ||
+      !validText(data.course_title, 200) ||
+      !Array.isArray(data.meetings) || data.meetings.length > 50 ||
+      !Array.isArray(data.members) || data.members.length > 1000) {
+    return reply({ error: "Invalid class schedule" }, 400);
+  }
+  const { course_id, course_code, course_section, course_title } = data;
+  const meetings = [];
+  const ids = new Set();
+  for (const meeting of data.meetings) {
+    if (!meeting || !validText(meeting.id, 80) || ids.has(meeting.id) ||
+        !Number.isInteger(meeting.day_of_week) || meeting.day_of_week < 1 || meeting.day_of_week > 7 ||
+        !validTime(meeting.start_time) || !validTime(meeting.end_time) ||
+        meeting.start_time >= meeting.end_time ||
+        typeof meeting.room !== "string" || meeting.room.length > 200) {
+      return reply({ error: "Invalid meeting" }, 400);
+    }
+    const { id, day_of_week, start_time, end_time, room } = meeting;
+    ids.add(id);
+    meetings.push({ id, course_id, course_code, course_section, course_title, day_of_week, start_time, end_time, room });
+  }
+  const members = [];
+  for (const member of data.members) {
+    if (!validText(member?.sr_code, 40) || !validUid(member.nfc_uid)) {
+      return reply({ error: "Invalid class member" }, 400);
+    }
+    members.push({ sr_code: member.sr_code.trim(), nfc_uid: member.nfc_uid.toUpperCase() });
+  }
+
+  if (meetings.length === 0 || members.length === 0) {
+    await db.prepare("DELETE FROM class_schedule_shares WHERE professor_device = ? AND course_id = ?")
+      .bind(hash, course_id).run();
+  } else {
+    await db.batch([
+      db.prepare(
+        `INSERT INTO class_schedule_shares (professor_device, course_id, meetings)
+         VALUES (?, ?, ?) ON CONFLICT (professor_device, course_id)
+         DO UPDATE SET meetings = excluded.meetings`,
+      ).bind(hash, course_id, JSON.stringify(meetings)),
+      db.prepare("DELETE FROM class_schedule_members WHERE professor_device = ? AND course_id = ?")
+        .bind(hash, course_id),
+      db.prepare(
+        `INSERT OR IGNORE INTO class_schedule_members (professor_device, course_id, sr_code, nfc_uid)
+         SELECT ?, ?, json_extract(value, '$.sr_code'), json_extract(value, '$.nfc_uid')
+         FROM json_each(?)`,
+      ).bind(hash, course_id, JSON.stringify(members)),
+    ]);
+  }
+  return reply({ saved: true });
+}
+
+async function studentSchedules(request, db, hash) {
+  const { results } = await db.prepare(
+    `SELECT shares.meetings FROM pending_registrations AS student
+     LEFT JOIN class_schedule_members AS members
+       ON members.sr_code = student.sr_code COLLATE NOCASE
+       AND members.nfc_uid = student.nfc_uid COLLATE NOCASE
+     LEFT JOIN professor_devices AS professor
+       ON professor.token_hash = members.professor_device AND professor.status = 'approved'
+     LEFT JOIN class_schedule_shares AS shares
+       ON shares.professor_device = professor.token_hash AND shares.course_id = members.course_id
+     WHERE student.student_device = ? AND student.cohort = 'taptrack-university'
+     ORDER BY shares.professor_device, shares.course_id`,
+  ).bind(hash).all();
+
+  if (results.length === 0) return reply({ error: "Registration required" }, 401);
+  const schedules = results.flatMap(({ meetings }) => meetings === null ? [] : JSON.parse(meetings));
+  const payload = JSON.stringify({ schedules });
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+  const tag = '"' + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("") + '"';
+  const status = request.headers.get("If-None-Match") === tag ? 304 : 200;
+  return new Response(status === 304 ? null : payload, { status, headers: { ...headers, ETag: tag } });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -158,6 +248,14 @@ export default {
         if (!hash) return reply({ error: "Unauthorized" }, 401);
         if (!await limitDeviceRegistration(request, env, "student")) return reply({ error: "Try again later" }, 429);
         return await submit(request, env.DB, { cohort: "taptrack-university" }, hash);
+      }
+      if (url.pathname === "/professor/class-schedule" && request.method === "PUT") {
+        const hash = await credentialHash(request, true);
+        return hash ? await publishClassSchedule(request, env, hash) : reply({ error: "Unauthorized" }, 401);
+      }
+      if (url.pathname === "/student/schedules" && request.method === "GET") {
+        const hash = await credentialHash(request, true);
+        return hash ? await studentSchedules(request, env.DB, hash) : reply({ error: "Unauthorized" }, 401);
       }
       if (url.pathname !== "/registrations") return reply({ error: "Not found" }, 404);
       const hash = await credentialHash(request);

@@ -37,6 +37,51 @@ void main() {
     expect(find.text('Student Mode'), findsOneWidget);
   });
 
+  testWidgets('students can view their cached class schedule offline', (
+    tester,
+  ) async {
+    final db = await AppDatabase.openInMemory();
+    addTearDown(db.close);
+    final repo = TapTrackRepository(db);
+    final pin = PinLockService(store: InMemoryKeyValueStore());
+    final student = await repo.createStudentAccount(
+      srCode: '24-10000',
+      fullName: 'Student Reyes',
+      program: 'CS',
+      section: 'A',
+    );
+    final now = DateTime(2026);
+    await repo.saveStudentScheduleCache(student.id, 'v1', [
+      ScheduleItem(
+        id: 'meeting',
+        courseId: 'course',
+        courseCode: 'CS 3103',
+        courseSection: 'A',
+        courseTitle: 'Operating Systems',
+        dayOfWeek: DateTime.monday,
+        startTime: '08:00',
+        endTime: '09:30',
+        room: 'Lab 304',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    ]);
+    await pin.activateProfile(AppRole.student, student.id);
+    await tester.pumpWidget(
+      TapTrackApp(
+        repository: repo,
+        pinLockService: pin,
+        nfcService: MockNfcService(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Schedule'));
+    await tester.pumpAndSettle();
+    expect(find.text('Monday'), findsOneWidget);
+    expect(find.text('CS 3103 • A'), findsOneWidget);
+    expect(find.textContaining('Lab 304'), findsOneWidget);
+  });
+
   for (final role in [AppRole.professor, AppRole.student]) {
     testWidgets('${role.name} can register an ID from the scan page', (
       tester,

@@ -91,6 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
           professor: widget.professor,
           course: course,
           onStartAttendance: widget.onStartAttendance,
+          onRosterChanged: widget.onCoursesChanged,
         ),
       ),
     );

@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase._(this.raw);
 
   final Database raw;
-  static const _schemaVersion = 4;
+  static const _schemaVersion = 5;
 
   static Future<AppDatabase> openInMemory() async {
     final db = await databaseFactory.openDatabase(
@@ -69,7 +69,16 @@ class AppDatabase {
       ''');
     }
     if (from < 4) await _createProfilePhotos(db);
+    if (from < 5) await _createStudentScheduleCache(db);
   }
+
+  static Future<void> _createStudentScheduleCache(Database db) => db.execute('''
+    CREATE TABLE student_schedule_cache (
+      student_id TEXT PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE,
+      etag TEXT NOT NULL,
+      schedules TEXT NOT NULL
+    )
+  ''');
 
   static Future<void> _createProfilePhotos(Database db) => db.execute('''
     CREATE TABLE profile_photos (
@@ -222,6 +231,7 @@ class AppDatabase {
 
     await _createStudentSchedules(db);
     await _createProfilePhotos(db);
+    await _createStudentScheduleCache(db);
     await db.execute('CREATE INDEX idx_students_nfc_uid ON students(nfc_uid)');
     await db.execute(
       'CREATE INDEX idx_schedules_day ON schedules(day_of_week)',

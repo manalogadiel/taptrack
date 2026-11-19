@@ -217,103 +217,84 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
               ),
             ),
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 18,
-                      ),
-                      child: Column(
-                        mainAxisAlignment: _uid == null
-                            ? MainAxisAlignment.center
-                            : MainAxisAlignment.start,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (_uid == null) ...[
-                            const Center(child: NfcTapGuide()),
-                            const SizedBox(height: 16),
-                          ],
-                          Center(
-                            child: Semantics(
-                              liveRegion: true,
-                              child: Text.rich(
-                                TextSpan(
-                                  children: [
-                                    WidgetSpan(
-                                      alignment: PlaceholderAlignment.middle,
-                                      child: Padding(
-                                        padding:
-                                            const EdgeInsetsDirectional.only(
-                                              end: 8,
-                                            ),
-                                        child: Icon(
-                                          _uid == null
-                                              ? Icons.contactless_rounded
-                                              : Icons.check_rounded,
-                                          color: glow.color,
-                                          size: 22,
-                                        ),
-                                      ),
-                                    ),
-                                    TextSpan(
-                                      text: _uid == null
-                                          ? _readerLabel
-                                          : 'Card detected',
-                                    ),
-                                  ],
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_uid == null) ...[
+                      const Center(child: NfcTapGuide()),
+                      const SizedBox(height: 12),
+                    ],
+                    Center(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              WidgetSpan(
+                                alignment: PlaceholderAlignment.middle,
+                                child: Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    end: 8,
+                                  ),
+                                  child: Icon(
+                                    _uid == null
+                                        ? Icons.contactless_rounded
+                                        : Icons.check_rounded,
+                                    color: glow.color,
+                                    size: 22,
+                                  ),
                                 ),
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.titleMedium,
                               ),
-                            ),
+                              TextSpan(
+                                text: _uid == null
+                                    ? _readerLabel
+                                    : 'Card detected',
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 6),
-                          Center(child: PvcIdCard3D(glowState: glow)),
-                          if (_uid == null) ...[
-                            Text(
-                              'Hold the school ID against the back of your phone.',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: tt.textSecondary,
-                              ),
-                            ),
-                            if (!_checking && !_waitingForTap)
-                              Center(
-                                child: TextButton(
-                                  onPressed: _listen,
-                                  child: const Text('Check NFC'),
-                                ),
-                              ),
-                          ] else
-                            Center(
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 440,
-                                ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Text(
-                                      'Student details',
-                                      key: _detailsHeading,
-                                      style: theme.textTheme.titleLarge,
-                                    ),
-                                    const SizedBox(height: 12),
-                                    ..._registrationFields(context),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium,
+                        ),
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 6),
+                    Center(child: PvcIdCard3D(glowState: glow)),
+                    if (_uid == null) ...[
+                      Text(
+                        'Hold the school ID against the back of your phone.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: tt.textSecondary,
+                        ),
+                      ),
+                      if (!_checking && !_waitingForTap)
+                        Center(
+                          child: TextButton(
+                            onPressed: _listen,
+                            child: const Text('Check NFC'),
+                          ),
+                        ),
+                    ] else
+                      Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 440),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Student details',
+                                key: _detailsHeading,
+                                style: theme.textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 12),
+                              ..._registrationFields(context),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),

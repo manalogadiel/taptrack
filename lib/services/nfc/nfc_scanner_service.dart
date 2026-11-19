@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/nfc_manager_android.dart';
+import 'package:nfc_manager/nfc_manager_ios.dart';
 
 /// Formats raw UID bytes into uppercase colon-separated hex (`04:AB:12:34`).
 String formatUidBytes(List<int> bytes) {
@@ -89,7 +90,9 @@ class AndroidNfcService extends NfcScannerService {
 
   @override
   Future<NfcHardwareState> hardwareState() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
       return NfcHardwareState.unsupported;
     }
     try {
@@ -129,8 +132,20 @@ class AndroidNfcService extends NfcScannerService {
       _serialize(() async {
         if (_active || !await isAvailable()) return;
         _cooldown.clear();
+        final polling = defaultTargetPlatform == TargetPlatform.iOS
+            ? const {
+                NfcPollingOption.iso14443,
+                NfcPollingOption.iso15693,
+                NfcPollingOption.iso18092,
+              }
+            : const {NfcPollingOption.iso14443};
         await NfcManager.instance.startSession(
-          pollingOptions: const {NfcPollingOption.iso14443},
+          pollingOptions: polling,
+          alertMessageIos: 'Hold your school ID near the top of your iPhone.',
+          invalidateAfterFirstReadIos: false,
+          onSessionErrorIos: (_) {
+            _active = false;
+          },
           onDiscovered: (tag) {
             final uid = _extractTagUid(tag);
             if (uid != null && _cooldown.shouldAccept(uid)) onUid(uid);
@@ -159,6 +174,23 @@ class AndroidNfcService extends NfcScannerService {
       final nfcA = NfcAAndroid.from(tag);
       if (nfcA != null && nfcA.tag.id.isNotEmpty) {
         return formatUidBytes(nfcA.tag.id);
+      }
+    } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+      final mifare = MiFareIos.from(tag);
+      if (mifare != null && mifare.identifier.isNotEmpty) {
+        return formatUidBytes(mifare.identifier);
+      }
+      final iso7816 = Iso7816Ios.from(tag);
+      if (iso7816 != null && iso7816.identifier.isNotEmpty) {
+        return formatUidBytes(iso7816.identifier);
+      }
+      final iso15693 = Iso15693Ios.from(tag);
+      if (iso15693 != null && iso15693.identifier.isNotEmpty) {
+        return formatUidBytes(iso15693.identifier);
+      }
+      final felica = FeliCaIos.from(tag);
+      if (felica != null && felica.currentIDm.isNotEmpty) {
+        return formatUidBytes(felica.currentIDm);
       }
     }
     return null;

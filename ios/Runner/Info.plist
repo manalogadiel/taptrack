@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan student check-in QR codes.</string>
+	<key>NFCReaderUsageDescription</key>
+	<string>Tap your school ID card to read its serial number for attendance.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

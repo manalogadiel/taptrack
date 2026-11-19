@@ -132,16 +132,9 @@ class AndroidNfcService extends NfcScannerService {
       _serialize(() async {
         if (_active || !await isAvailable()) return;
         _cooldown.clear();
-        final polling = defaultTargetPlatform == TargetPlatform.iOS
-            ? const {
-                NfcPollingOption.iso14443,
-                NfcPollingOption.iso15693,
-                NfcPollingOption.iso18092,
-              }
-            : const {NfcPollingOption.iso14443};
         await NfcManager.instance.startSession(
-          pollingOptions: polling,
-          alertMessageIos: 'Hold your school ID near the top of your iPhone.',
+          pollingOptions: const {NfcPollingOption.iso14443},
+          alertMessageIos: 'Hold your ID card near the top of your iPhone.',
           invalidateAfterFirstReadIos: false,
           onSessionErrorIos: (_) {
             _active = false;

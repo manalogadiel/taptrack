@@ -8,7 +8,7 @@ const pageHeaders = {
   "Cache-Control": "no-store",
   "Content-Type": "text/html; charset=utf-8",
   "Content-Security-Policy": "default-src 'none'; script-src https://accounts.google.com/gsi/client; frame-src https://accounts.google.com/gsi/; connect-src https://accounts.google.com/gsi/; form-action 'self'; frame-ancestors 'none'; style-src 'unsafe-inline' https://accounts.google.com/gsi/style",
-  "Referrer-Policy": "no-referrer",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
   "X-Content-Type-Options": "nosniff",
 };
 
@@ -115,7 +115,8 @@ async function verifiedGoogleIdentity(token, env) {
 
 async function readSignInForm(request) {
   const contentType = request.headers.get("Content-Type")?.split(";", 1)[0]?.trim();
-  if (contentType !== "application/x-www-form-urlencoded" || !request.body) return null;
+  const json = contentType === "application/json";
+  if ((!json && contentType !== "application/x-www-form-urlencoded") || !request.body) return null;
   const reader = request.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let size = 0;
@@ -123,7 +124,12 @@ async function readSignInForm(request) {
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) return new URLSearchParams(text + decoder.decode());
+      if (done) {
+        text += decoder.decode();
+        if (json) return JSON.parse(text);
+        const form = new URLSearchParams(text);
+        return { credential: form.get("credential"), g_csrf_token: form.get("g_csrf_token") };
+      }
       size += value.length;
       if (size > 16384) {
         await reader.cancel();
@@ -140,12 +146,12 @@ export async function confirmGoogleSignIn(request, env) {
   if (!enabled(env)) return page(503, "Sign-in unavailable", "Try again later.");
   const form = await readSignInForm(request);
   if (!form) return page(400, "Invalid sign-in", "Start again from TapTrack.");
-  const csrf = form.get("g_csrf_token");
+  const csrf = form.g_csrf_token;
   const cookie = (request.headers.get("Cookie") ?? "").match(/(?:^|;\s*)g_csrf_token=([^;]+)/)?.[1];
   if (typeof csrf !== "string" || !csrf || cookie !== csrf) {
     return page(403, "Invalid sign-in", "Start again from TapTrack.");
   }
-  const identity = await verifiedGoogleIdentity(form.get("credential"), env);
+  const identity = await verifiedGoogleIdentity(form.credential, env);
   if (!identity) return page(403, "Google sign-in could not be verified", "Start again from TapTrack.");
   const now = Math.floor(Date.now() / 1000);
   if (identity.role === "student") {

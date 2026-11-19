@@ -139,12 +139,13 @@ test("Google sign-in binds an approved identity to a device without exposing its
       if (badSignature) signature[0] ^= 1;
       return `${unsigned}.${signature.toString("base64url")}`;
     };
-    const complete = (credential, cookie = "match") => {
-      const body = new URLSearchParams({ credential, g_csrf_token: "match" }).toString();
+    const complete = (credential, cookie = "match", json = false) => {
+      const fields = { credential, g_csrf_token: "match" };
+      const body = json ? JSON.stringify(fields) : new URLSearchParams(fields).toString();
       return request("/professor/google-callback", {
         method: "POST",
         headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
+          "Content-Type": json ? "application/json; charset=UTF-8" : "application/x-www-form-urlencoded",
           "Content-Length": String(body.length),
           Cookie: `g_csrf_token=${cookie}`,
         },
@@ -160,7 +161,7 @@ test("Google sign-in binds an approved identity to a device without exposing its
     assert.equal((await complete(token({ nonce: `${ticket.slice(0, -1)}x` }))).status, 403);
     assert.equal((await complete(token({}, true))).status, 403);
     assert.equal((await complete(token({ email: "different@gmail.com" }))).status, 403);
-    assert.equal((await complete(token())).status, 200);
+    assert.equal((await complete(token(), "match", true)).status, 200);
     assert.equal((await session(deviceToken)).status, 200);
     assert.equal((await session(challenge)).status, 401);
     assert.equal((await complete(token())).status, 403);

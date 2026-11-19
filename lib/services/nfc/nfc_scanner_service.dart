@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager/nfc_manager_android.dart';
+import 'package:nfc_manager/nfc_manager_ios.dart';
 
 /// Formats raw UID bytes into uppercase colon-separated hex (`04:AB:12:34`).
 String formatUidBytes(List<int> bytes) {
@@ -76,6 +77,7 @@ abstract class NfcScannerService {
       await hardwareState() == NfcHardwareState.enabled;
   Future<void> startListening(void Function(String uid) onUid);
   Future<void> stopListening();
+  Future<void> updateIosAlertMessage(String message) async {}
   Future<void> waitForCameraRelease() async {}
 }
 
@@ -86,10 +88,14 @@ class AndroidNfcService extends NfcScannerService {
 
   final NfcCooldownFilter _cooldown;
   bool _active = false;
+  bool _wantListening = false;
+  void Function(String uid)? _activeOnUid;
 
   @override
   Future<NfcHardwareState> hardwareState() async {
-    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
       return NfcHardwareState.unsupported;
     }
     try {
@@ -127,10 +133,29 @@ class AndroidNfcService extends NfcScannerService {
   @override
   Future<void> startListening(void Function(String uid) onUid) =>
       _serialize(() async {
+        _activeOnUid = onUid;
+        _wantListening = true;
         if (_active || !await isAvailable()) return;
         _cooldown.clear();
         await NfcManager.instance.startSession(
           pollingOptions: const {NfcPollingOption.iso14443},
+          alertMessageIos: 'Hold ID card near the top of your iPhone.',
+          invalidateAfterFirstReadIos: false,
+          onSessionErrorIos: (error) {
+            _active = false;
+            final cb = _activeOnUid;
+            if (_wantListening &&
+                cb != null &&
+                error.code ==
+                    NfcReaderErrorCodeIos
+                        .readerSessionInvalidationErrorSessionTimeout) {
+              Future<void>.delayed(const Duration(milliseconds: 350), () {
+                if (_wantListening && !_active && _activeOnUid == cb) {
+                  unawaited(startListening(cb));
+                }
+              });
+            }
+          },
           onDiscovered: (tag) {
             final uid = _extractTagUid(tag);
             if (uid != null && _cooldown.shouldAccept(uid)) onUid(uid);
@@ -140,7 +165,23 @@ class AndroidNfcService extends NfcScannerService {
       });
 
   @override
+  Future<void> updateIosAlertMessage(String message) async {
+    if (!_active || kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) {
+      return;
+    }
+    try {
+      await NfcManagerIos.instance.tagSessionSetAlertMessage(
+        alertMessage: message,
+      );
+    } catch (_) {
+      // Session may have just closed between the read and the UI update.
+    }
+  }
+
+  @override
   Future<void> stopListening() => _serialize(() async {
+    _wantListening = false;
+    _activeOnUid = null;
     if (!_active) return;
     _active = false;
     try {
@@ -159,6 +200,23 @@ class AndroidNfcService extends NfcScannerService {
       final nfcA = NfcAAndroid.from(tag);
       if (nfcA != null && nfcA.tag.id.isNotEmpty) {
         return formatUidBytes(nfcA.tag.id);
+      }
+    } else if (defaultTargetPlatform == TargetPlatform.iOS) {
+      final mifare = MiFareIos.from(tag);
+      if (mifare != null && mifare.identifier.isNotEmpty) {
+        return formatUidBytes(mifare.identifier);
+      }
+      final iso7816 = Iso7816Ios.from(tag);
+      if (iso7816 != null && iso7816.identifier.isNotEmpty) {
+        return formatUidBytes(iso7816.identifier);
+      }
+      final iso15693 = Iso15693Ios.from(tag);
+      if (iso15693 != null && iso15693.identifier.isNotEmpty) {
+        return formatUidBytes(iso15693.identifier);
+      }
+      final felica = FeliCaIos.from(tag);
+      if (felica != null && felica.currentIDm.isNotEmpty) {
+        return formatUidBytes(felica.currentIDm);
       }
     }
     return null;

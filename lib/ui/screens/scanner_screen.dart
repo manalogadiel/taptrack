@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/data/models/models.dart';
@@ -234,13 +236,30 @@ class _ScannerScreenState extends State<ScannerScreen>
 
   Future<T?> _withScannerSheet<T>(Future<T?> Function() show) async {
     _handlingModal = true;
+    final pauseIosNfc =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    if (pauseIosNfc) await widget.nfcService.stopListening();
     if (_qrMode) await _runCamera(false);
     if (!mounted) return null;
     try {
       return await show();
     } finally {
       _handlingModal = false;
-      if (mounted && _qrCameraRequested) await _runCamera(true);
+      if (mounted && _qrCameraRequested) {
+        await _runCamera(true);
+      } else if (mounted && pauseIosNfc) {
+        await _startNfc();
+      }
+    }
+  }
+
+  void _triggerScanFeedback({required bool success}) {
+    if (success) {
+      unawaited(HapticFeedback.heavyImpact());
+      unawaited(SystemSound.play(SystemSoundType.click));
+    } else {
+      unawaited(HapticFeedback.vibrate());
+      unawaited(SystemSound.play(SystemSoundType.alert));
     }
   }
 
@@ -291,6 +310,7 @@ class _ScannerScreenState extends State<ScannerScreen>
 
     switch (result.status) {
       case TapStatus.checkedIn:
+        _triggerScanFeedback(success: true);
         final isLate = result.attendanceStatus == AttendanceStatus.late;
         setState(() {
           _glowState = ScannerGlowState.scanned;
@@ -302,16 +322,28 @@ class _ScannerScreenState extends State<ScannerScreen>
               '${result.student?.srCode ?? ''} • ${isLate ? 'Late' : 'Present'}';
         });
         await _refreshCounts();
+        unawaited(
+          widget.nfcService.updateIosAlertMessage(
+            '${result.student?.fullName ?? 'Student'} • ${isLate ? 'Late' : 'Present'} ($_checkedInCount / $_enrolledCount)',
+          ),
+        );
 
       case TapStatus.duplicate:
+        _triggerScanFeedback(success: false);
         setState(() {
           _glowState = ScannerGlowState.scanned;
           _statusLabel = 'Already checked in';
           _lastStudent = result.student;
           _lastStudentMeta = '${result.student?.srCode ?? ''} • Already logged';
         });
+        unawaited(
+          widget.nfcService.updateIosAlertMessage(
+            '${result.student?.fullName ?? 'Student'} • Already checked in ($_checkedInCount / $_enrolledCount)',
+          ),
+        );
 
       case TapStatus.unregisteredNeedsEnroll:
+        _triggerScanFeedback(success: true);
         final existing = result.student;
         if (existing == null) return;
         final enrolled = await widget.repository.enrollAndCheckIn(
@@ -328,8 +360,14 @@ class _ScannerScreenState extends State<ScannerScreen>
               '${enrolled.student?.srCode ?? ''} • Added to roster';
         });
         await _refreshCounts();
+        unawaited(
+          widget.nfcService.updateIosAlertMessage(
+            '${enrolled.student?.fullName ?? 'Student'} • Enrolled ($_checkedInCount / $_enrolledCount)',
+          ),
+        );
 
       case TapStatus.unregisteredCard:
+        _triggerScanFeedback(success: false);
         setState(() {
           _glowState = ScannerGlowState.error;
           _statusLabel = 'Unregistered Card';
@@ -350,6 +388,7 @@ class _ScannerScreenState extends State<ScannerScreen>
             section: regData.section,
           );
           if (!mounted) return;
+          _triggerScanFeedback(success: true);
           setState(() {
             _glowState = ScannerGlowState.scanned;
             _statusLabel = 'Scanned — Marked Present';
@@ -357,6 +396,11 @@ class _ScannerScreenState extends State<ScannerScreen>
             _lastStudentMeta = '${regData.srCode} • Registered';
           });
           await _refreshCounts();
+          unawaited(
+            widget.nfcService.updateIosAlertMessage(
+              '${regData.fullName} • Registered ($_checkedInCount / $_enrolledCount)',
+            ),
+          );
         }
     }
   }
@@ -377,6 +421,7 @@ class _ScannerScreenState extends State<ScannerScreen>
     if (session == null || !_qrCameraRequested) return;
     final payload = QrTokenCodec.verify(raw);
     if (payload == null) {
+      _triggerScanFeedback(success: false);
       setState(() {
         _glowState = ScannerGlowState.error;
         _statusLabel = 'Invalid or expired QR token';
@@ -393,6 +438,7 @@ class _ScannerScreenState extends State<ScannerScreen>
       nfcUid: payload.nfcUid,
     );
     if (!mounted) return;
+    _triggerScanFeedback(success: checked.status != TapStatus.duplicate);
     setState(() {
       _glowState = ScannerGlowState.scanned;
       _statusLabel = checked.status == TapStatus.duplicate
@@ -644,9 +690,10 @@ class _ScannerScreenState extends State<ScannerScreen>
                         ),
                         child: _qrMode
                             ? _viewfinder()
-                            : PvcIdCard3D(
+                            : GestureDetector(
                                 key: const ValueKey('nfc-stage'),
-                                glowState: _glowState,
+                                onTap: () => unawaited(_startNfc()),
+                                child: PvcIdCard3D(glowState: _glowState),
                               ),
                       ),
                       const SizedBox(height: 20),

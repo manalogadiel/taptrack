@@ -6,3 +6,11 @@ compatibility_date = "2025-05-01"
 binding = "DB"
 database_name = "taptrack-registration"
 database_id = "replace-with-your-d1-database-id"
+
+[[ratelimits]]
+name = "DEVICE_REGISTRATION_LIMIT"
+namespace_id = "1105"
+
+[ratelimits.simple]
+limit = 60
+period = 60

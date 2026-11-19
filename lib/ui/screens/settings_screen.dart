@@ -31,7 +31,7 @@ class SettingsScreen extends StatefulWidget {
     this.profilePhoto,
     this.onProfilePhotoChanged,
     this.onRegisterId,
-    this.onGoogleSignIn,
+    this.onRequestProfessorAccess,
   }) : assert((professor == null) != (student == null));
 
   final TapTrackRepository repository;
@@ -49,7 +49,7 @@ class SettingsScreen extends StatefulWidget {
   final Uint8List? profilePhoto;
   final ValueChanged<Uint8List>? onProfilePhotoChanged;
   final VoidCallback? onRegisterId;
-  final VoidCallback? onGoogleSignIn;
+  final VoidCallback? onRequestProfessorAccess;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -58,7 +58,14 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _pickingPhoto = false;
   bool _checkingRegistrations = false;
-  bool get _usesGoogle => widget.cloud?.usesGoogleSignIn ?? false;
+  bool get _usesDeviceRegistration =>
+      widget.cloud?.usesDeviceRegistration ?? false;
+  bool get _canRequestProfessorAccess =>
+      _usesDeviceRegistration &&
+      widget.professor != null &&
+      widget.syncResult != RegistrationSyncResult.awaitingApproval &&
+      widget.syncResult != RegistrationSyncResult.accessRevoked &&
+      widget.syncResult != RegistrationSyncResult.synced;
 
   Future<void> _checkRegistrations() async {
     setState(() => _checkingRegistrations = true);
@@ -282,29 +289,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 if (widget.cloud != null)
                   ListTile(
                     leading: const Icon(Icons.cloud_outlined),
-                    title: const Text('Registration Sync'),
+                    title: Text(
+                      _canRequestProfessorAccess
+                          ? 'Request professor access'
+                          : 'Registration Sync',
+                    ),
                     subtitle: Text(switch (widget.syncResult) {
                       RegistrationSyncResult.synced =>
                         widget.registrationsReceived > 0
                             ? '${widget.registrationsReceived} updates received'
                             : 'Up to date',
                       RegistrationSyncResult.offline => 'Waiting for internet',
-                      RegistrationSyncResult.awaitingGoogleSignIn =>
-                        'Finish Google sign-in in your browser',
+                      RegistrationSyncResult.awaitingApproval =>
+                        'Waiting for this phone to be approved',
+                      RegistrationSyncResult.accessRevoked =>
+                        'Access was revoked',
+                      RegistrationSyncResult.retryLater =>
+                        'Sync will retry shortly',
                       RegistrationSyncResult.needsAttention =>
-                        _usesGoogle
-                            ? 'Check sync or sign in again'
+                        _usesDeviceRegistration
+                            ? 'Check the connection or registration details'
                             : 'Check sync settings',
-                      _ => _usesGoogle ? 'Sign in with Google' : 'Set up sync',
+                      _ =>
+                        _canRequestProfessorAccess
+                            ? 'One-time approval for this phone'
+                            : _usesDeviceRegistration
+                            ? 'Register your school ID to sync'
+                            : 'Set up sync',
                     }),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: _usesGoogle
-                        ? widget.onGoogleSignIn
+                    trailing:
+                        !_usesDeviceRegistration || _canRequestProfessorAccess
+                        ? const Icon(Icons.chevron_right_rounded)
+                        : null,
+                    onTap: _usesDeviceRegistration
+                        ? (_canRequestProfessorAccess
+                              ? widget.onRequestProfessorAccess
+                              : null)
                         : () => _syncSettings(context),
                   ),
                 if (widget.professor != null &&
                     widget.cloud != null &&
                     widget.onCheckRegistrations != null &&
+                    !_canRequestProfessorAccess &&
                     widget.syncResult != RegistrationSyncResult.unconfigured &&
                     widget.syncResult != null)
                   ListTile(

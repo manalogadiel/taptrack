@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:crypto/crypto.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
@@ -36,7 +35,9 @@ Uri _parseEndpoint(String url) {
 
 enum RegistrationSyncResult {
   unconfigured,
-  awaitingGoogleSignIn,
+  awaitingApproval,
+  accessRevoked,
+  retryLater,
   synced,
   offline,
   needsAttention,
@@ -49,7 +50,9 @@ class CloudRegistrationSyncService {
     String hostedEndpoint = const String.fromEnvironment(
       'TAPTRACK_REGISTRATION_URL',
     ),
-    this.googleSignIn = const bool.fromEnvironment('TAPTRACK_GOOGLE_SIGN_IN'),
+    this.deviceRegistration = const bool.fromEnvironment(
+      'TAPTRACK_DEVICE_REGISTRATION',
+    ),
   }) : _storage = storage ?? SecureKeyValueStore(),
        hostedEndpoint = hostedEndpoint.trim().isEmpty
            ? null
@@ -58,108 +61,58 @@ class CloudRegistrationSyncService {
   final TapTrackRepository repository;
   final Uri? hostedEndpoint;
   final KeyValueStore _storage;
-  final bool googleSignIn;
-  bool get usesGoogleSignIn => googleSignIn && hostedEndpoint != null;
+  final bool deviceRegistration;
+  bool get usesDeviceRegistration =>
+      deviceRegistration && hostedEndpoint != null;
 
   String _key(String profile) => 'taptrack.registration.sync.$profile';
-  String _pendingKey(String profile) => '${_key(profile)}.google';
+  String _deviceKey(String profile) => 'taptrack.registration.device.$profile';
 
-  Future<Uri> beginGoogleSignIn(String profile, AppRole role) async {
-    final endpoint = hostedEndpoint;
-    if (!usesGoogleSignIn || endpoint == null) {
-      throw StateError('Google sign-in is unavailable');
-    }
+  Future<CloudRegistrationConnection> _createDeviceConnection(
+    String profile,
+  ) async {
+    final existing = await _readConnection(_deviceKey(profile));
+    if (existing != null) return existing;
+    final endpoint = hostedEndpoint!;
     final random = Random.secure();
-    final token = List.generate(
+    final secret = List.generate(
       32,
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
-    final hash = sha256.convert(utf8.encode(token)).toString();
+    final connection = CloudRegistrationConnection(endpoint.toString(), secret);
+    await _writeConnection(_deviceKey(profile), connection);
+    return connection;
+  }
+
+  Future<void> requestProfessorAccess(String profile, String name) async {
+    if (!usesDeviceRegistration) {
+      throw StateError('Device approval is unavailable');
+    }
+    final settings = await _createDeviceConnection(profile);
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
       final response = await _request(
         client,
-        null,
+        settings,
         'POST',
-        endpoint.replace(path: '/${role.name}/device'),
-        null,
-        extraHeaders: {'X-TapTrack-Sign-In': hash},
+        settings.endpoint.replace(path: '/professor/devices'),
+        {'name': name.trim()},
       );
-      if (response.status != 201) {
-        throw const FormatException('Google sign-in is unavailable');
+      if (response.status != 200 &&
+          response.status != 201 &&
+          response.status != 403) {
+        throw const FormatException('Could not request professor access');
       }
-      final body = jsonDecode(response.body) as Map<String, dynamic>;
-      final ticket = body['ticket'] as String;
-      final parts = ticket.split('.');
-      if (parts.length != 4 ||
-          parts.first != role.name ||
-          parts[1] != hash ||
-          !RegExp(r'^[a-f0-9]{64}$').hasMatch(parts.last)) {
-        throw const FormatException('Invalid sign-in ticket');
-      }
-      await _storage.write(
-        _pendingKey(profile),
-        jsonEncode({
-          'url': endpoint.toString(),
-          'token': token,
-          'role': role.name,
-          'expires': int.parse(parts[2]),
-        }),
-      );
-      return endpoint.replace(
-        path: '/${role.name}/sign-in',
-        queryParameters: {'ticket': ticket},
-      );
     } finally {
       client.close(force: true);
     }
   }
 
-  Future<bool> _completeGoogleSignIn(
-    HttpClient client,
-    String profile,
-    AppRole role,
-    bool Function() isCurrent,
-  ) async {
-    final pending = await _storage.read(_pendingKey(profile));
-    if (pending == null || !isCurrent()) return false;
-    final saved = jsonDecode(pending) as Map<String, dynamic>;
-    final hosted = hostedEndpoint!;
-    if (saved['url'] != hosted.toString() || saved['role'] != role.name) {
-      return false;
-    }
-    final candidate = CloudRegistrationConnection(
-      hosted.toString(),
-      saved['token'] as String,
-    );
-    final response = await _request(
-      client,
-      candidate,
-      'GET',
-      hosted.replace(path: '/${role.name}/session'),
-      null,
-    );
-    if (!isCurrent() || await _storage.read(_pendingKey(profile)) != pending) {
-      return false;
-    }
-    if (response.status == 200) {
-      await configure(profile, candidate);
-      await _storage.delete(_pendingKey(profile));
-      return false;
-    }
-    if (response.status != 401) {
-      throw const FormatException('Sign-in check failed');
-    }
-    if ((saved['expires'] as int) >
-        DateTime.now().millisecondsSinceEpoch ~/ 1000) {
-      return true;
-    }
-    await _storage.delete(_pendingKey(profile));
-    return false;
-  }
+  Future<CloudRegistrationConnection?> connection(String profile) =>
+      _readConnection(_key(profile));
 
-  Future<CloudRegistrationConnection?> connection(String profile) async {
-    final raw = await _storage.read(_key(profile));
+  Future<CloudRegistrationConnection?> _readConnection(String key) async {
+    final raw = await _storage.read(key);
     if (raw == null) return null;
     final saved = jsonDecode(raw) as Map<String, dynamic>;
     final connection = CloudRegistrationConnection(
@@ -180,8 +133,15 @@ class CloudRegistrationSyncService {
     if (hosted != null && connection.endpoint != hosted) {
       throw const FormatException('Use the hosted registration endpoint');
     }
+    return _writeConnection(_key(profile), connection);
+  }
+
+  Future<void> _writeConnection(
+    String key,
+    CloudRegistrationConnection connection,
+  ) {
     return _storage.write(
-      _key(profile),
+      key,
       jsonEncode({
         'url': connection.endpoint.toString(),
         'token': connection.token,
@@ -197,26 +157,50 @@ class CloudRegistrationSyncService {
   }) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {
-      final awaitingSignIn =
-          usesGoogleSignIn &&
-          await _completeGoogleSignIn(client, profile, role, isCurrent);
-      final settings = await connection(profile);
-      if (settings == null) {
-        return awaitingSignIn
-            ? RegistrationSyncResult.awaitingGoogleSignIn
-            : RegistrationSyncResult.unconfigured;
+      var device = usesDeviceRegistration
+          ? await _readConnection(_deviceKey(profile))
+          : null;
+      final existing = device == null ? await connection(profile) : null;
+      if (role == AppRole.student &&
+          usesDeviceRegistration &&
+          device == null &&
+          existing == null &&
+          isCurrent()) {
+        final student = await repository.findStudentById(profile);
+        if (student?.nfcUid != null && isCurrent()) {
+          device = await _createDeviceConnection(profile);
+        }
+      }
+      final settings = device ?? existing;
+      if (settings == null || !isCurrent()) {
+        return RegistrationSyncResult.unconfigured;
       }
       final bool hasConflicts;
       if (role == AppRole.student) {
-        hasConflicts = await _push(client, settings, profile, isCurrent);
+        hasConflicts = await _push(
+          client,
+          settings,
+          profile,
+          isCurrent,
+          useDevice: device != null,
+        );
       } else {
-        final received = await _pull(client, settings, profile, isCurrent);
+        final received = await _pull(
+          client,
+          settings,
+          profile,
+          isCurrent,
+          useDevice: device != null,
+        );
+        if (received.blocked != null) return received.blocked!;
         hasConflicts = received.conflicts;
         if (isCurrent()) onDownloaded?.call(received.count);
       }
       return hasConflicts
           ? RegistrationSyncResult.needsAttention
           : RegistrationSyncResult.synced;
+    } on _RegistrationRateLimited {
+      return RegistrationSyncResult.retryLater;
     } on SocketException {
       return RegistrationSyncResult.offline;
     } on TimeoutException {
@@ -234,8 +218,9 @@ class CloudRegistrationSyncService {
     HttpClient client,
     CloudRegistrationConnection settings,
     String profile,
-    bool Function() isCurrent,
-  ) async {
+    bool Function() isCurrent, {
+    required bool useDevice,
+  }) async {
     final student = await repository.findStudentById(profile);
     if (student == null) return false;
     final database = repository.db.raw;
@@ -253,7 +238,9 @@ class CloudRegistrationSyncService {
         client,
         settings,
         'POST',
-        settings.endpoint,
+        useDevice
+            ? settings.endpoint.replace(path: '/student/registrations')
+            : settings.endpoint,
         row,
       );
       if (response.status == 409) {
@@ -286,12 +273,13 @@ class CloudRegistrationSyncService {
     return conflicts || unresolved.isNotEmpty;
   }
 
-  Future<({bool conflicts, int count})> _pull(
+  Future<({bool conflicts, int count, RegistrationSyncResult? blocked})> _pull(
     HttpClient client,
     CloudRegistrationConnection settings,
     String profile,
-    bool Function() isCurrent,
-  ) async {
+    bool Function() isCurrent, {
+    required bool useDevice,
+  }) async {
     // Namespace the checkpoint by server and access token, without persisting the
     // credential in SQLite or accidentally mixing cohorts after a configuration change.
     final key =
@@ -304,11 +292,27 @@ class CloudRegistrationSyncService {
         queryParameters: {'after': '$cursor', 'feed': 'changes'},
       );
       final response = await _request(client, settings, 'GET', url, null);
+      if (useDevice && response.status == 202) {
+        return (
+          conflicts: false,
+          count: 0,
+          blocked: RegistrationSyncResult.awaitingApproval,
+        );
+      }
+      if (useDevice && response.status == 403) {
+        return (
+          conflicts: false,
+          count: 0,
+          blocked: RegistrationSyncResult.accessRevoked,
+        );
+      }
       if (response.status != 200) throw const FormatException();
       final body = jsonDecode(response.body) as Map<String, dynamic>;
       final rows = body['registrations'] as List;
       for (final row in rows.cast<Map<String, dynamic>>()) {
-        if (!isCurrent()) return (conflicts: conflicts, count: count);
+        if (!isCurrent()) {
+          return (conflicts: conflicts, count: count, blocked: null);
+        }
         try {
           await repository.registerSchoolId(
             remoteRegistrationId: _field(row, 'id', 80),
@@ -333,7 +337,7 @@ class CloudRegistrationSyncService {
       }
       if (body['more'] != true) break;
     }
-    return (conflicts: conflicts, count: count);
+    return (conflicts: conflicts, count: count, blocked: null);
   }
 
   String _field(Map<String, dynamic> row, String key, int max) {
@@ -346,29 +350,26 @@ class CloudRegistrationSyncService {
 
   Future<({int status, String body})> _request(
     HttpClient client,
-    CloudRegistrationConnection? settings,
+    CloudRegistrationConnection settings,
     String method,
     Uri url,
-    Map<String, Object?>? payload, {
-    Map<String, String> extraHeaders = const {},
-  }) async {
+    Map<String, Object?>? payload,
+  ) async {
     final request = await client
         .openUrl(method, url)
         .timeout(const Duration(seconds: 8));
     request.followRedirects = false;
-    if (settings != null) {
-      request.headers.set(
-        HttpHeaders.authorizationHeader,
-        'Bearer ${settings.token}',
-      );
-    }
-    extraHeaders.forEach(request.headers.set);
+    request.headers.set(
+      HttpHeaders.authorizationHeader,
+      'Bearer ${settings.token}',
+    );
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
     if (payload != null) {
       request.headers.contentType = ContentType.json;
       request.write(jsonEncode(payload));
     }
     final response = await request.close().timeout(const Duration(seconds: 8));
+    if (response.statusCode == 429) throw const _RegistrationRateLimited();
     if (response.statusCode >= 500) {
       throw const HttpException('Sync unavailable');
     }
@@ -379,4 +380,8 @@ class CloudRegistrationSyncService {
     }
     return (status: response.statusCode, body: utf8.decode(bytes));
   }
+}
+
+class _RegistrationRateLimited implements Exception {
+  const _RegistrationRateLimited();
 }

@@ -18,9 +18,6 @@ class StudentDigitalIdScreen extends StatefulWidget {
     this.onEditProfile,
     this.clock,
     this.profilePhoto,
-    this.showGoogleSignIn = false,
-    this.awaitingGoogleSignIn = false,
-    this.onGoogleSignIn,
   });
 
   final Student student;
@@ -29,9 +26,6 @@ class StudentDigitalIdScreen extends StatefulWidget {
   final VoidCallback? onEditProfile;
   final DateTime Function()? clock;
   final Uint8List? profilePhoto;
-  final bool showGoogleSignIn;
-  final bool awaitingGoogleSignIn;
-  final VoidCallback? onGoogleSignIn;
 
   @override
   State<StudentDigitalIdScreen> createState() => _StudentDigitalIdScreenState();
@@ -197,18 +191,6 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
                   onPressed: widget.onRegister,
                   icon: const Icon(Icons.nfc_rounded),
                   label: const Text('Register School ID'),
-                ),
-              ],
-              if (widget.showGoogleSignIn) ...[
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: widget.onGoogleSignIn,
-                  icon: const Icon(Icons.login_rounded),
-                  label: Text(
-                    widget.awaitingGoogleSignIn
-                        ? 'Finish Google sign-in'
-                        : 'Sign in with Google to sync',
-                  ),
                 ),
               ],
               const SizedBox(height: 22),

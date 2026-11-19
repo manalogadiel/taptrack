@@ -278,7 +278,7 @@ void main() {
         repo,
         storage: storage,
         hostedEndpoint: endpoint,
-        googleSignIn: false,
+        deviceRegistration: false,
       );
 
       expect(await hosted.connection(prof.id), isNull);
@@ -313,7 +313,7 @@ void main() {
       expect(saved?.token, token);
     });
 
-    testWidgets('both roles open Google sign-in without a code dialog', (
+    testWidgets('hosted sync requests approval only for professor devices', (
       tester,
     ) async {
       final professor = await repo.saveProfessor(
@@ -344,22 +344,26 @@ void main() {
                   repo,
                   storage: InMemoryKeyValueStore(),
                   hostedEndpoint: 'https://taptrack.example/registrations',
-                  googleSignIn: true,
+                  deviceRegistration: true,
                 ),
                 syncResult: RegistrationSyncResult.unconfigured,
-                onGoogleSignIn: () => opened++,
+                onRequestProfessorAccess: () => opened++,
               ),
             ),
           ),
         );
-        final signIn = find.text('Sign in with Google');
+        final signIn = find.text(
+          role == AppRole.professor
+              ? 'Request professor access'
+              : 'Registration Sync',
+        );
         await tester.ensureVisible(signIn);
         await tester.pump();
         await tester.tap(signIn);
         await tester.pumpAndSettle();
         expect(find.text('Access token'), findsNothing);
       }
-      expect(opened, 2);
+      expect(opened, 1);
     });
   });
 }

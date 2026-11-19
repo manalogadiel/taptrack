@@ -18,7 +18,6 @@ import 'package:taptrack/ui/screens/settings_screen.dart';
 import 'package:taptrack/ui/screens/student_digital_id_screen.dart';
 import 'package:taptrack/ui/shell/main_shell.dart';
 import 'package:taptrack/ui/widgets/register_student.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -64,7 +63,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
   bool _studentSettings = false;
   bool _scannerOpen = false;
   bool _syncing = false;
-  bool _openingGoogle = false;
+  bool _requestingProfessorAccess = false;
   bool _syncAgain = false;
   bool _foreground = true;
   Timer? _syncTimer;
@@ -255,35 +254,31 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
 
   void _scheduleChanged() => unawaited(_publishWidget());
 
-  Future<void> _openGoogleSignIn(BuildContext context) async {
+  Future<void> _requestProfessorAccess(BuildContext context) async {
     final cloud = widget.cloud;
-    final profile = _profileId;
-    final role = _role;
-    if (_openingGoogle ||
+    final professor = _professor;
+    if (_requestingProfessorAccess ||
         cloud == null ||
-        !cloud.usesGoogleSignIn ||
-        profile == null ||
-        role == null) {
+        !cloud.usesDeviceRegistration ||
+        professor == null) {
       return;
     }
-    setState(() => _openingGoogle = true);
+    setState(() => _requestingProfessorAccess = true);
     try {
-      final url = await cloud.beginGoogleSignIn(profile, role);
-      if (!context.mounted || _profileId != profile || _role != role) return;
-      if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
-        throw StateError('Could not open browser');
+      await cloud.requestProfessorAccess(professor.id, professor.name);
+      if (mounted && _professor?.id == professor.id) {
+        await _syncRegistrations();
       }
-      if (mounted) unawaited(_syncRegistrations());
     } catch (_) {
-      if (context.mounted) {
+      if (context.mounted && _professor?.id == professor.id) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Couldn’t start Google sign-in. Try again online.'),
+            content: Text('Couldn’t send the request. Try again online.'),
           ),
         );
       }
     } finally {
-      if (mounted) setState(() => _openingGoogle = false);
+      if (mounted) setState(() => _requestingProfessorAccess = false);
     }
   }
 
@@ -300,7 +295,9 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
     registrationsReceived: _registrationsReceived,
     onCheckRegistrations: _syncRegistrations,
     onSyncChanged: _syncRegistrations,
-    onGoogleSignIn: _openingGoogle ? null : () => _openGoogleSignIn(context),
+    onRequestProfessorAccess: _requestingProfessorAccess
+        ? null
+        : () => _requestProfessorAccess(context),
     profilePhoto: _profilePhoto,
     onProfilePhotoChanged: (photo) => setState(() => _profilePhoto = photo),
     onRegisterId: () =>
@@ -343,15 +340,6 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
       onSettings: () => setState(() => _studentSettings = true),
       onRegister: () => _registerCard(context, student),
       onEditProfile: () => _registerCard(context, student, editProfile: true),
-      showGoogleSignIn:
-          student.nfcUid != null &&
-          (widget.cloud?.usesGoogleSignIn ?? false) &&
-          (_syncResult == RegistrationSyncResult.unconfigured ||
-              _syncResult == RegistrationSyncResult.awaitingGoogleSignIn ||
-              _syncResult == RegistrationSyncResult.needsAttention),
-      awaitingGoogleSignIn:
-          _syncResult == RegistrationSyncResult.awaitingGoogleSignIn,
-      onGoogleSignIn: _openingGoogle ? null : () => _openGoogleSignIn(context),
     );
   }
 

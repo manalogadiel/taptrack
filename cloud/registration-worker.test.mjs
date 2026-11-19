@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
@@ -12,6 +12,7 @@ test("student edits sync by cursor and only approved professors can read all reg
     sqlite.exec(readFileSync(new URL("./migrations/0002_registration_updates.sql", import.meta.url), "utf8"));
     sqlite.exec(readFileSync(new URL("./migrations/0003_professor_sign_in.sql", import.meta.url), "utf8"));
     sqlite.exec(readFileSync(new URL("./migrations/0004_student_google_sign_in.sql", import.meta.url), "utf8"));
+    sqlite.exec(readFileSync(new URL("./migrations/0005_device_registration.sql", import.meta.url), "utf8"));
     const statement = sqlite.prepare(
       "INSERT INTO registration_access (token_hash, cohort, role, sr_code, section) VALUES (?, ?, ?, ?, ?)",
     );
@@ -78,25 +79,19 @@ test("student edits sync by cursor and only approved professors can read all reg
   }
 });
 
-test("Google sign-in binds an approved identity to a device without exposing its token", async (t) => {
+
+test("device registration syncs students automatically and requires professor approval", async () => {
   const sqlite = new DatabaseSync(":memory:");
   try {
     for (const migration of [
-      "0001_registrations", "0002_registration_updates",
-      "0003_professor_sign_in", "0004_student_google_sign_in",
+      "0001_registrations", "0002_registration_updates", "0003_professor_sign_in",
+      "0004_student_google_sign_in", "0005_device_registration",
     ]) {
-      sqlite.exec(readFileSync(new URL(`./migrations/${migration}.sql`, import.meta.url), "utf8"));
+      sqlite.exec(readFileSync(new URL("./migrations/" + migration + ".sql", import.meta.url), "utf8"));
     }
-    sqlite.prepare("INSERT INTO approved_professors (email) VALUES (?)").run("professor@gmail.com");
-    const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-    const jwk = { ...publicKey.export({ format: "jwk" }), kid: "test-key" };
-    const google = t.mock.method(globalThis, "fetch", async (url) => {
-      assert.equal(url, "https://www.googleapis.com/oauth2/v3/certs");
-      return Response.json({ keys: [jwk] });
-    });
+    let allowRequests = true;
     const env = {
-      TAPTRACK_GOOGLE_CLIENT_ID: "1234-test.apps.googleusercontent.com",
-      TAPTRACK_GOOGLE_SIGN_IN_SECRET: "test-only-sign-in-secret-not-for-deployment",
+      DEVICE_REGISTRATION_LIMIT: { async limit() { return { success: allowRequests }; } },
       DB: {
         prepare(query) {
           const statement = sqlite.prepare(query);
@@ -104,104 +99,55 @@ test("Google sign-in binds an approved identity to a device without exposing its
             return {
               async first() { return statement.get(...args); },
               async all() { return { results: statement.all(...args) }; },
+              async run() { return { meta: statement.run(...args) }; },
             };
           } };
         },
-        async batch(statements) {
-          await statements[0].all();
-          return [{}, await statements[1].all()];
-        },
       },
     };
-    const url = "https://test.invalid";
-    const deviceToken = "a".repeat(64);
-    const challenge = createHash("sha256").update(deviceToken).digest("hex");
-    const request = (path, init) => worker.fetch(new Request(`${url}${path}`, init), env);
-    const start = await request("/professor/device", {
-      method: "POST",
-      headers: { "X-TapTrack-Sign-In": challenge },
-    });
-    assert.equal(start.status, 201);
-    const { ticket } = await start.json();
-    const screen = await request(`/professor/sign-in?ticket=${ticket}`);
-    const html = await screen.text();
-    assert.equal(screen.status, 200);
-    assert.ok(html.includes(ticket) && !html.includes(deviceToken));
-    const token = (overrides = {}, badSignature = false) => {
-      const part = (obj) => Buffer.from(JSON.stringify(obj)).toString("base64url");
-      const now = Math.floor(Date.now() / 1000);
-      const unsigned = `${part({ alg: "RS256", kid: jwk.kid })}.${part({
-        iss: "https://accounts.google.com", aud: env.TAPTRACK_GOOGLE_CLIENT_ID,
-        sub: "professor-account", nonce: ticket, email: "professor@gmail.com",
-        email_verified: true, iat: now, exp: now + 60, ...overrides,
-      })}`;
-      const signature = sign("RSA-SHA256", Buffer.from(unsigned), privateKey);
-      if (badSignature) signature[0] ^= 1;
-      return `${unsigned}.${signature.toString("base64url")}`;
+    const student = "a".repeat(64);
+    const otherStudent = "b".repeat(64);
+    const professor = "c".repeat(64);
+    const first = {
+      id: "12345678-1234-1234-1234-123456789abc",
+      sr_code: "26-101", full_name: "New Student", program: "CS", section: "A",
+      nfc_uid: "04:12:23:34",
     };
-    const complete = (credential, cookie = "match", json = false) => {
-      const fields = { credential, g_csrf_token: "match" };
-      const body = json ? JSON.stringify(fields) : new URLSearchParams(fields).toString();
-      return request("/professor/google-callback", {
-        method: "POST",
-        headers: {
-          "Content-Type": json ? "application/json; charset=UTF-8" : "application/x-www-form-urlencoded",
-          "Content-Length": String(body.length),
-          Cookie: `g_csrf_token=${cookie}`,
-        },
-        body,
-      });
-    };
-    const session = (token, role = "professor") => request(`/${role}/session`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    assert.equal((await session(deviceToken)).status, 401);
-    assert.equal((await complete(token(), "other")).status, 403);
-    assert.equal((await complete(token({ aud: "wrong" }))).status, 403);
-    assert.equal((await complete(token({ nonce: `${ticket.slice(0, -1)}x` }))).status, 403);
-    assert.equal((await complete(token({}, true))).status, 403);
-    assert.equal((await complete(token({ email: "different@gmail.com" }))).status, 403);
-    assert.equal((await complete(token(), "match", true)).status, 200);
-    assert.equal((await session(deviceToken)).status, 200);
-    assert.equal((await session(challenge)).status, 401);
-    assert.equal((await complete(token())).status, 403);
+    const update = { ...first, id: "32345678-1234-1234-1234-123456789abc", full_name: "Edited Student" };
+    const request = (path, auth, body) => worker.fetch(new Request("https://test.invalid" + path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: auth ? { Authorization: "Bearer " + auth } : {},
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }), env);
+    const submit = (auth, row) => request("/student/registrations", auth, row);
+    const feed = (auth, after = 0) => request("/registrations?feed=changes&after=" + after, auth);
 
-    const studentSession = async (deviceToken, subject) => {
-      const challenge = createHash("sha256").update(deviceToken).digest("hex");
-      const start = await request("/student/device", {
-        method: "POST", headers: { "X-TapTrack-Sign-In": challenge },
-      });
-      assert.equal(start.status, 201);
-      const { ticket: studentTicket } = await start.json();
-      assert.equal((await request(`/professor/sign-in?ticket=${studentTicket}`)).status, 410);
-      assert.equal((await complete(token({
-        nonce: studentTicket, sub: subject, email: `${subject}@gmail.com`,
-      }))).status, 200);
-      assert.equal((await session(deviceToken, "student")).status, 200);
-      assert.equal((await session(deviceToken, "professor")).status, 401);
-      return deviceToken;
-    };
-    const student = await studentSession("b".repeat(64), "student-one");
-    const otherStudent = await studentSession("c".repeat(64), "student-two");
-    const row = {
-      id: "12345678-1234-1234-1234-123456789abc", sr_code: "26-101",
-      full_name: "New Student", program: "CS", section: "A", nfc_uid: "04:12:23:34",
-    };
-    const submit = (auth, row) => request("/registrations", {
-      method: "POST", headers: { Authorization: `Bearer ${auth}` }, body: JSON.stringify(row),
-    });
-    assert.equal((await request("/registrations", { headers: { Authorization: `Bearer ${student}` } })).status, 403);
-    assert.equal((await submit(student, row)).status, 201);
-    const changed = { ...row, id: "32345678-1234-1234-1234-123456789abc", full_name: "Changed" };
-    assert.equal((await submit(otherStudent, changed)).status, 409);
-    assert.equal((await submit(student, { ...changed, sr_code: "26-102", nfc_uid: "04:01:02:03" })).status, 409);
-    assert.equal((await submit(student, changed)).status, 201);
-    const feed = await request("/registrations?feed=changes", { headers: { Authorization: `Bearer ${deviceToken}` } });
-    assert.deepEqual((await feed.json()).registrations, [row, changed]);
-
-    sqlite.prepare("UPDATE approved_professors SET enabled = 0").run();
-    assert.equal((await session(deviceToken)).status, 401);
-    assert.ok(google.mock.callCount() >= 3);
+    assert.equal((await feed()).status, 401);
+    assert.equal((await feed(professor)).status, 401);
+    assert.equal((await submit(undefined, first)).status, 401);
+    allowRequests = false;
+    assert.equal((await submit(student, first)).status, 429);
+    assert.equal((await request("/professor/devices", professor, { name: "Professor" })).status, 429);
+    allowRequests = true;
+    assert.equal((await submit(student, first)).status, 201);
+    assert.equal((await feed(student)).status, 401);
+    assert.equal((await request("/professor/devices", professor, { name: "Professor" })).status, 201);
+    assert.equal((await request("/professor/devices", professor, { name: "Professor" })).status, 200);
+    assert.equal((await feed(professor)).status, 202);
+    sqlite.prepare("UPDATE professor_devices SET status = 'approved' WHERE token_hash = ?")
+      .run(createHash("sha256").update(professor).digest("hex"));
+    const originalPage = await (await feed(professor)).json();
+    assert.deepEqual(originalPage.registrations, [first]);
+    assert.equal((await submit(otherStudent, update)).status, 409);
+    assert.equal((await submit(student, { ...update, sr_code: "26-102", nfc_uid: "04:01:02:03" })).status, 409);
+    assert.equal((await submit(student, update)).status, 201);
+    assert.equal((await submit(student, first)).status, 200);
+    const newPage = await (await feed(professor, originalPage.next)).json();
+    assert.deepEqual(newPage.registrations, [update]);
+    assert.deepEqual((await (await feed(professor, newPage.next)).json()).registrations, []);
+    sqlite.prepare("UPDATE professor_devices SET status = 'revoked'").run();
+    assert.equal((await feed(professor)).status, 403);
+    assert.equal((await request("/professor/devices", professor, { name: "Professor" })).status, 403);
   } finally {
     sqlite.close();
   }

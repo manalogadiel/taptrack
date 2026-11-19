@@ -1,11 +1,9 @@
 # Registration sync
 
-TapTrack syncs registrations while the app is open and on resume. Every profile
-enters its own access token in **Settings > Registration Sync**. Student devices
-queue NFC registrations in SQLite and send them after
-reconnecting. Professor devices download new registrations for their assigned
-cohort and keep the roster available offline. Courses, schedules, and attendance
-history stay on-device.
+TapTrack syncs registrations while the app is open and on resume. Student devices
+queue NFC registrations in SQLite and send them after reconnecting. Approved
+professor devices download the shared registration feed and keep it available
+offline. Courses, schedules, and attendance history stay on-device.
 
 ## Deploy the reference backend
 
@@ -27,34 +25,41 @@ URL with `/registrations` appended.
 From the repository root, build the APK with the Worker endpoint:
 
 ```sh
-flutter build apk --release --dart-define=TAPTRACK_REGISTRATION_URL=https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/registrations
+flutter build apk --release --dart-define=TAPTRACK_REGISTRATION_URL=https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/registrations --dart-define=TAPTRACK_DEVICE_REGISTRATION=true
 ```
 
-The HTTPS URL is public build configuration. Hosted builds hide the URL field
-and keep per-profile access tokens in secure storage. Existing tokens are
-reused only for the same endpoint. Builds without the flag still allow manual
-endpoint configuration. Never include a profile token or Cloudflare credentials
-in build flags.
+The HTTPS URL is public build configuration. Device builds keep generated
+credentials in secure storage and use them in the background. Never include a
+profile credential or Cloudflare credentials in build flags.
 
-## Enable Google sign-in
+## Approve a professor device
 
-Create a Google Identity Services **Web application** client. Authorize the
-Worker origin and the redirect URI at `/professor/google-callback`. Configure
-`TAPTRACK_GOOGLE_CLIENT_ID` with the public client ID and
-`TAPTRACK_GOOGLE_SIGN_IN_SECRET` with a random secret of at least 32 bytes. The
-Google client secret is unused.
+On the professor's phone, open **Settings > Request professor access**.
+From the project root, list pending requests:
 
-Apply the D1 migrations and add verified professor email addresses, lowercased,
-to `approved_professors`. Set `enabled = 0` on an address to revoke access
-from all of its devices. The first sign-in binds the approved email to its
-Google account ID. A student Google account can bind one registration using
-its SR code and card UID. Google verifies the account, while the student
-supplies their school identity details. Student credentials can upload and
-edit their own registration. Only approved professors can download the shared
-feed. The Android build flag `--dart-define=TAPTRACK_GOOGLE_SIGN_IN=true`
-replaces manual token setup for both roles on hosted builds.
+~~~sh
+npx wrangler d1 execute DB --remote --config cloud/wrangler.local.toml --command "SELECT token_hash, professor_name, requested_at FROM professor_devices WHERE status = 'pending' ORDER BY requested_at;"
+~~~
 
-## Manual access for builds without Google sign-in
+Confirm the person and the request time with the professor. The displayed name
+comes from the device profile. Approve only the matching request:
+
+~~~sql
+UPDATE professor_devices
+SET status = 'approved'
+WHERE token_hash = 'EXACT_REQUEST_HASH' AND status = 'pending';
+~~~
+
+Run the update against the same D1 database. The app receives approval on its
+next sync. Set the matching device's status to 'revoked' to stop future
+downloads. Professor access is granted separately for each device.
+
+Students register their card and sync in the background. Their school
+identity details are self-reported. The cloud keeps the first card and SR code
+binding for the device. It rejects attempts to overwrite it from another
+device. A lost or reset phone needs administrator-assisted recovery.
+
+## Legacy access codes
 
 Generate one random 32-byte hex token per account. Give the raw token to its
 owner and store only its lowercase SHA-256 hash in `registration_access`.

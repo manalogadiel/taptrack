@@ -168,8 +168,13 @@ class _ScannerScreenState extends State<ScannerScreen>
         }
       } finally {
         if (restoreNfc && mounted && !_qrCameraRequested) {
-          _nfcSuspendedForCamera = false;
-          await _startNfc();
+          if (_nfcSuspendedForCamera && _hardware == NfcHardwareState.enabled) {
+            await widget.nfcService.waitForCameraRelease();
+          }
+          if (mounted && !_qrCameraRequested) {
+            _nfcSuspendedForCamera = false;
+            await _startNfc();
+          }
         }
       }
     });

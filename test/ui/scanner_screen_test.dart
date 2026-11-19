@@ -22,7 +22,7 @@ void main() {
   group('PvcIdCard3D & ScannerScreen', () {
     late AppDatabase db;
     late TapTrackRepository repo;
-    late MockNfcService mockNfc;
+    late _TestNfc mockNfc;
     late _TestCamera cameraPlatform;
     late Professor prof;
     late Course course;
@@ -30,7 +30,7 @@ void main() {
     setUp(() async {
       db = await AppDatabase.openInMemory();
       repo = TapTrackRepository(db);
-      mockNfc = MockNfcService();
+      mockNfc = _TestNfc();
       cameraPlatform = _TestCamera();
       final originalPlatform = MobileScannerPlatform.instance;
       MobileScannerPlatform.instance = cameraPlatform;
@@ -178,6 +178,7 @@ void main() {
         expect(camera.controller!.value.isRunning, isTrue);
 
         final cameraRelease = cameraPlatform.release = Completer<void>();
+        final androidRelease = mockNfc.cameraRelease = Completer<void>();
         await tester.tap(find.text('NFC'));
         await tester.pumpAndSettle();
         expect(find.byType(MobileScanner), findsNothing);
@@ -187,6 +188,13 @@ void main() {
         expect(find.text('0 / 1'), findsOneWidget);
 
         cameraRelease.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Checking NFC...'), findsOneWidget);
+        mockNfc.emitTap('04:AA:BB:CC');
+        await tester.pump();
+        expect(find.text('0 / 1'), findsOneWidget);
+
+        androidRelease.complete();
         await tester.pumpAndSettle();
         expect(find.text('Waiting for ID tap...'), findsOneWidget);
         await tester.tap(find.text('QR'));
@@ -265,6 +273,13 @@ void main() {
       },
     );
   });
+}
+
+class _TestNfc extends MockNfcService {
+  Completer<void>? cameraRelease;
+
+  @override
+  Future<void> waitForCameraRelease() async => cameraRelease?.future;
 }
 
 class _TestCamera extends MobileScannerPlatform {

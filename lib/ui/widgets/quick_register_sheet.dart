@@ -6,17 +6,19 @@ import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
 import 'package:taptrack/ui/widgets/nfc_tap_guide.dart';
 import 'package:taptrack/ui/widgets/pvc_id_card_3d.dart';
+import 'package:taptrack/ui/widgets/student_registration_fields.dart';
 
 class QuickRegisterData {
   const QuickRegisterData({
     required this.srCode,
-    required this.fullName,
+    required this.name,
     required this.program,
     required this.section,
     required this.nfcUid,
   });
   final String srCode;
-  final String fullName;
+  final StudentName name;
+  String get fullName => name.fullName;
   final String program;
   final String section;
   final String nfcUid;
@@ -28,7 +30,6 @@ class QuickRegisterSheet extends StatefulWidget {
     this.nfcUid,
     this.reader,
     this.student,
-    this.section,
     this.fullScreen = false,
     this.expectedUid,
   });
@@ -36,7 +37,6 @@ class QuickRegisterSheet extends StatefulWidget {
   final String? nfcUid;
   final NfcScannerService? reader;
   final Student? student;
-  final String? section;
   final bool fullScreen;
   final String? expectedUid;
 
@@ -61,16 +61,11 @@ class QuickRegisterSheet extends StatefulWidget {
     String? nfcUid,
     NfcScannerService? reader,
     Student? student,
-    String? section,
   }) => showModalBottomSheet<QuickRegisterData>(
     context: context,
     isScrollControlled: true,
-    builder: (_) => QuickRegisterSheet(
-      nfcUid: nfcUid,
-      reader: reader,
-      student: student,
-      section: section,
-    ),
+    builder: (_) =>
+        QuickRegisterSheet(nfcUid: nfcUid, reader: reader, student: student),
   );
 
   @override
@@ -79,11 +74,8 @@ class QuickRegisterSheet extends StatefulWidget {
 
 class _QuickRegisterSheetState extends State<QuickRegisterSheet>
     with WidgetsBindingObserver {
-  late final _sr = TextEditingController(text: widget.student?.srCode);
-  late final _name = TextEditingController(text: widget.student?.fullName);
-  late final _program = TextEditingController(text: widget.student?.program);
-  late final _section = TextEditingController(
-    text: widget.student?.section ?? widget.section,
+  late final _input = StudentRegistrationInput(
+    _editing ? widget.student : null,
   );
   late String? _uid = widget.nfcUid;
   final _detailsHeading = GlobalKey();
@@ -169,30 +161,25 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (_uid == null) unawaited(widget.reader?.stopListening());
-    _sr.dispose();
-    _name.dispose();
-    _program.dispose();
-    _section.dispose();
+    _input.dispose();
     super.dispose();
   }
 
   void _submit() {
-    final fields = [
-      _sr,
-      _name,
-      _program,
-      _section,
-    ].map((field) => field.text.trim()).toList();
-    if (fields.any((value) => value.isEmpty)) {
-      setState(() => _error = 'Complete all fields');
+    final program = _editing || widget.student == null
+        ? _input.program.text.trim()
+        : widget.student!.program;
+    final error = _input.validate(program);
+    if (error != null) {
+      setState(() => _error = error);
       return;
     }
     Navigator.of(context).pop(
       QuickRegisterData(
-        srCode: fields[0],
-        fullName: fields[1],
-        program: fields[2],
-        section: fields[3],
+        srCode: _input.sr.text.trim(),
+        name: _input.name,
+        program: program,
+        section: _input.section,
         nfcUid: _uid!,
       ),
     );
@@ -271,9 +258,9 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Center(child: PvcIdCard3D(glowState: glow)),
                     if (_uid == null) ...[
+                      const SizedBox(height: 6),
+                      Center(child: PvcIdCard3D(glowState: glow)),
                       Text(
                         'Hold the school ID against the back of your phone.',
                         textAlign: TextAlign.center,
@@ -288,7 +275,8 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
                             child: const Text('Check NFC'),
                           ),
                         ),
-                    ] else
+                    ] else ...[
+                      const SizedBox(height: 20),
                       Center(
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 440),
@@ -306,6 +294,7 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
                           ),
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -352,10 +341,11 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
   );
 
   List<Widget> _registrationFields(BuildContext context) => [
-    _field('sr', 'SR Code', _sr, readOnly: widget.student != null),
-    _field('name', 'Full Name', _name),
-    _field('prog', 'Program', _program),
-    _field('section', 'Section', _section, readOnly: _editing),
+    StudentRegistrationFields(
+      input: _input,
+      keyPrefix: 'quick_reg',
+      showProgram: _editing || widget.student == null,
+    ),
     if (_error != null)
       Text(
         _error!,
@@ -368,21 +358,4 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
       child: Text(_editing ? 'Save Changes' : 'Register'),
     ),
   ];
-
-  Widget _field(
-    String key,
-    String label,
-    TextEditingController ctrl, {
-    bool readOnly = false,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: TextField(
-      key: Key('quick_reg_${key}_field'),
-      controller: ctrl,
-      readOnly: readOnly,
-      maxLength: 100,
-      textCapitalization: TextCapitalization.words,
-      decoration: InputDecoration(labelText: label, counterText: ''),
-    ),
-  );
 }

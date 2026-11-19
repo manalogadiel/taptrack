@@ -6,7 +6,7 @@ class AppDatabase {
   AppDatabase._(this.raw);
 
   final Database raw;
-  static const _schemaVersion = 5;
+  static const _schemaVersion = 6;
 
   static Future<AppDatabase> openInMemory() async {
     final db = await databaseFactory.openDatabase(
@@ -70,6 +70,9 @@ class AppDatabase {
     }
     if (from < 4) await _createProfilePhotos(db);
     if (from < 5) await _createStudentScheduleCache(db);
+    if (from < 6) {
+      await db.execute('ALTER TABLE students ADD COLUMN name_parts TEXT');
+    }
   }
 
   static Future<void> _createStudentScheduleCache(Database db) => db.execute('''
@@ -156,6 +159,7 @@ class AppDatabase {
         id TEXT PRIMARY KEY,
         sr_code TEXT NOT NULL UNIQUE,
         full_name TEXT NOT NULL,
+        name_parts TEXT,
         program TEXT NOT NULL,
         section TEXT NOT NULL DEFAULT '',
         local_account INTEGER NOT NULL DEFAULT 0,

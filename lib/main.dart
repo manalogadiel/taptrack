@@ -18,6 +18,7 @@ import 'package:taptrack/ui/screens/settings_screen.dart';
 import 'package:taptrack/ui/screens/student_digital_id_screen.dart';
 import 'package:taptrack/ui/screens/student_schedule_screen.dart';
 import 'package:taptrack/ui/shell/main_shell.dart';
+import 'package:taptrack/ui/widgets/floating_bottom_nav.dart';
 import 'package:taptrack/ui/widgets/register_student.dart';
 
 Future<void> main() async {
@@ -62,7 +63,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
   Professor? _professor;
   Student? _student;
   Uint8List? _profilePhoto;
-  bool _studentSettings = false;
+  NavTab _studentTab = NavTab.home;
   bool _scannerOpen = false;
   bool _syncing = false;
   bool _requestingProfessorAccess = false;
@@ -154,7 +155,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
       _professor = null;
       _student = null;
       _profilePhoto = null;
-      _studentSettings = false;
+      _studentTab = NavTab.home;
       _syncResult = null;
       _registrationsReceived = 0;
     });
@@ -262,19 +263,6 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
     unawaited(_syncRegistrations());
   }
 
-  void _openStudentSchedule(BuildContext context, Student student) {
-    unawaited(_publishWidget());
-    unawaited(_syncRegistrations());
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => StudentScheduleScreen(
-          schedule: _studentSchedules,
-          idRegistered: student.nfcUid != null,
-        ),
-      ),
-    );
-  }
-
   Future<void> _requestProfessorAccess(BuildContext context) async {
     final cloud = widget.cloud;
     final professor = _professor;
@@ -342,28 +330,45 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
     unawaited(_syncRegistrations());
   }
 
-  Widget _studentScreen(Student student, BuildContext context) {
-    if (_studentSettings) {
-      return Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            tooltip: 'Back',
-            onPressed: () => setState(() => _studentSettings = false),
-            icon: const Icon(Icons.arrow_back_rounded),
-          ),
+  Widget _studentScreen(Student student, BuildContext context) => PopScope(
+    canPop: _studentTab == NavTab.home,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped && _studentTab != NavTab.home) {
+        setState(() => _studentTab = NavTab.home);
+      }
+    },
+    child: Scaffold(
+      body: switch (_studentTab) {
+        NavTab.home => StudentDigitalIdScreen(
+          student: student,
+          profilePhoto: _profilePhoto,
+          onRegister: () => _registerCard(context, student),
+          onEditProfile: () =>
+              _registerCard(context, student, editProfile: true),
         ),
-        body: _settings(context),
-      );
-    }
-    return StudentDigitalIdScreen(
-      student: student,
-      onSchedule: () => _openStudentSchedule(context, student),
-      profilePhoto: _profilePhoto,
-      onSettings: () => setState(() => _studentSettings = true),
-      onRegister: () => _registerCard(context, student),
-      onEditProfile: () => _registerCard(context, student, editProfile: true),
-    );
-  }
+        NavTab.schedule => StudentScheduleScreen(
+          schedule: _studentSchedules,
+          idRegistered: student.nfcUid != null,
+        ),
+        NavTab.settings => _settings(context),
+      },
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 12),
+        child: FloatingBottomNav(
+          activeTab: _studentTab,
+          studentMode: true,
+          onSelectTab: (tab) {
+            setState(() => _studentTab = tab);
+            if (tab == NavTab.schedule) {
+              unawaited(_publishWidget());
+              unawaited(_syncRegistrations());
+            }
+          },
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => MaterialApp(

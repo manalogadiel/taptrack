@@ -238,11 +238,15 @@ class CloudRegistrationSyncService {
     final student = await repository.findStudentById(profile);
     if (student == null) return false;
     final database = repository.db.raw;
+    // A device credential follows the linked card even after an SR correction.
+    final lookup = useDevice ? 'nfc_uid' : 'sr_code';
+    final lookupValue = useDevice ? student.nfcUid : student.srCode;
+    if (lookupValue == null) return false;
     final rows = await database.query(
       'pending_registrations',
       columns: ['id', 'sr_code', 'full_name', 'program', 'section', 'nfc_uid'],
-      where: "sr_code = ? AND status = 'outbox' AND sync_status = 'pending'",
-      whereArgs: [student.srCode],
+      where: "$lookup = ? AND status = 'outbox' AND sync_status = 'pending'",
+      whereArgs: [lookupValue],
       orderBy: 'created_at, rowid',
     );
     var conflicts = false;
@@ -333,7 +337,7 @@ class CloudRegistrationSyncService {
             srCode: _field(row, 'sr_code', 40),
             fullName: _field(row, 'full_name', 100),
             program: _field(row, 'program', 100),
-            section: _field(row, 'section', 100),
+            section: _field(row, 'section', 256),
             nfcUid: _field(row, 'nfc_uid', 60),
           );
           count++;

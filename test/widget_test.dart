@@ -80,12 +80,19 @@ void main() {
     expect(find.text('Monday'), findsOneWidget);
     expect(find.text('CS 3103 • A'), findsOneWidget);
     expect(find.textContaining('Lab 304'), findsOneWidget);
+    expect(find.textContaining('QR refreshes'), findsNothing);
+    await tester.tap(find.byTooltip('Digital ID'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('QR refreshes'), findsOneWidget);
   });
 
   for (final role in [AppRole.professor, AppRole.student]) {
     testWidgets('${role.name} can register an ID from the scan page', (
       tester,
     ) async {
+      tester.view.physicalSize = const Size(1080, 2200);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
       final db = await AppDatabase.openInMemory();
       addTearDown(db.close);
       final repo = TapTrackRepository(db);
@@ -116,7 +123,7 @@ void main() {
         await tester.tap(find.text('Register ID'));
       } else {
         final register = find.text('Register School ID');
-        await tester.ensureVisible(register);
+        await tester.scrollUntilVisible(register, 120);
         await tester.pump();
         await tester.tap(register);
       }
@@ -131,23 +138,26 @@ void main() {
       expect(find.byType(NfcTapGuide), findsNothing);
       for (final field in {
         'sr': '24-10000',
-        'name': 'Student Reyes',
-        'prog': 'CS',
+        'first': 'Student',
+        'last': 'Reyes',
+        if (role == AppRole.professor) 'prog': 'CS',
         'section': 'A',
       }.entries) {
         final input = find.byKey(Key('quick_reg_${field.key}_field'));
-        if (role == AppRole.professor) {
-          await tester.ensureVisible(input);
-          await tester.pump();
-          await tester.enterText(input, field.value);
-        } else {
-          final textField = tester.widget<TextField>(input);
-          expect(textField.controller!.text, field.value);
-        }
+        final textField = tester.widget<TextField>(input);
+        expect(textField.controller!.text, isEmpty);
+        expect(textField.readOnly, isFalse);
+        expect(textField.decoration?.labelText, isNull);
+        expect(textField.decoration?.hintText, isNotEmpty);
+        await tester.ensureVisible(input);
+        await tester.pump();
+        await tester.enterText(input, field.value);
       }
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
       final submit = find.byKey(const Key('quick_reg_submit_btn'));
       await tester.ensureVisible(submit);
-      await tester.pump();
+      await tester.pumpAndSettle();
       await tester.tap(submit.hitTestable());
       await tester.pumpAndSettle();
       expect((await repo.findStudentById(student.id))?.nfcUid, '04:AB:12:CD');
@@ -162,17 +172,30 @@ void main() {
         reader.emitTap('04:AB:12:CD');
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
-        final name = find.byKey(const Key('quick_reg_name_field'));
-        await tester.ensureVisible(name);
-        await tester.pump();
-        await tester.enterText(name, 'Student Reyes Updated');
+        for (final entry in {
+          'sr': '24-10055',
+          'middle': 'Q',
+          'last': 'Reyes Updated',
+          'section': 'A, B',
+        }.entries) {
+          final field = find.byKey(Key('quick_reg_${entry.key}_field'));
+          await tester.ensureVisible(field);
+          await tester.pump();
+          await tester.enterText(field, entry.value);
+        }
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
         final save = find.text('Save Changes');
         await tester.ensureVisible(save);
-        await tester.pump();
+        await tester.pumpAndSettle();
         await tester.tap(save.hitTestable());
         await tester.pumpAndSettle();
-        expect(find.text('Student Reyes Updated'), findsOneWidget);
-        expect((await repo.findStudentById(student.id))?.nfcUid, '04:AB:12:CD');
+        expect(find.text('Student Q. Reyes Updated'), findsOneWidget);
+        final edited = (await repo.findStudentById(student.id))!;
+        expect(edited.nfcUid, '04:AB:12:CD');
+        expect(edited.srCode, '24-10055');
+        expect(edited.sections, ['A', 'B']);
+        expect(edited.nameParts?.middleInitial, 'Q.');
         expect(await db.raw.query('pending_registrations'), hasLength(2));
       }
     });

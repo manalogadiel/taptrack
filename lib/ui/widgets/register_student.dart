@@ -24,6 +24,7 @@ Future<Student?> registerStudent(
     final student = await repository.registerSchoolId(
       srCode: data.srCode,
       fullName: data.fullName,
+      nameParts: data.name,
       program: data.program,
       section: data.section,
       nfcUid: data.nfcUid,

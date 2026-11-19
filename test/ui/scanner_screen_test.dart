@@ -250,18 +250,18 @@ void main() {
         expect(find.text('Unregistered Card'), findsOneWidget);
         expect(find.byKey(const Key('quick_reg_sr_field')), findsOneWidget);
 
-        await tester.enterText(
-          find.byKey(const Key('quick_reg_sr_field')),
-          '24-10009',
-        );
-        await tester.enterText(
-          find.byKey(const Key('quick_reg_name_field')),
-          'Jose Rizal',
-        );
-        await tester.enterText(
-          find.byKey(const Key('quick_reg_prog_field')),
-          'BS Computer Science',
-        );
+        for (final entry in {
+          'sr': '24-10009',
+          'first': 'Jose',
+          'last': 'Rizal',
+          'prog': 'BS Computer Science',
+          'section': 'Sec A',
+        }.entries) {
+          final field = find.byKey(Key('quick_reg_${entry.key}_field'));
+          await tester.ensureVisible(field);
+          await tester.pump();
+          await tester.enterText(field, entry.value);
+        }
         await tester.ensureVisible(
           find.byKey(const Key('quick_reg_submit_btn')),
         );

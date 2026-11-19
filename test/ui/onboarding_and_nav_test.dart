@@ -123,37 +123,47 @@ void main() {
       expect(verifiedResult, isTrue);
     });
 
-    testWidgets(
-      'StudentDigitalIdScreen renders the classic ID and settings action',
-      (tester) async {
-        var switched = false;
-        final now = DateTime(2026, 11, 18, 9, 0);
-        final student = Student(
-          id: 'stu-1',
-          srCode: '24-10001',
-          fullName: 'Juan A. Dela Cruz',
-          program: 'BS Computer Science',
-          nfcUid: '04:AA:BB:CC',
-          createdAt: now,
-          updatedAt: now,
-        );
+    testWidgets('Student Digital ID pauses QR rotation when backgrounded', (
+      tester,
+    ) async {
+      var switched = false;
+      var now = DateTime(2026, 11, 18, 9, 0);
+      final student = Student(
+        id: 'stu-1',
+        srCode: '24-10001',
+        fullName: 'Juan A. Dela Cruz',
+        program: 'BS Computer Science',
+        nfcUid: '04:AA:BB:CC',
+        createdAt: now,
+        updatedAt: now,
+      );
 
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.dark(),
-            home: StudentDigitalIdScreen(
-              student: student,
-              onSettings: () => switched = true,
-            ),
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: StudentDigitalIdScreen(
+            student: student,
+            clock: () => now,
+            onSettings: () => switched = true,
           ),
-        );
+        ),
+      );
 
-        expect(find.text('Juan A. Dela Cruz'), findsOneWidget);
-        expect(find.text('24-10001 • BS Computer Science'), findsOneWidget);
-        await tester.tap(find.byKey(const Key('student_settings_btn')));
-        expect(switched, isTrue);
-      },
-    );
+      expect(find.text('Juan A. Dela Cruz'), findsOneWidget);
+      expect(find.text('24-10001 • BS Computer Science'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('student_settings_btn')));
+      expect(switched, isTrue);
+
+      expect(find.text('QR refreshes in 30s'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      now = now.add(const Duration(seconds: 31));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('QR refreshes in 30s'), findsOneWidget);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(find.text('QR refreshes in 29s'), findsOneWidget);
+    });
 
     testWidgets(
       'FloatingBottomNav shows three icons and the original NFC glyph on the right',

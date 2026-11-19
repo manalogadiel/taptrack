@@ -10,12 +10,14 @@ class FloatingBottomNav extends StatelessWidget {
     super.key,
     required this.activeTab,
     required this.onSelectTab,
-    required this.onScanTap,
+    this.onScanTap,
+    this.studentMode = false,
   });
 
   final NavTab activeTab;
   final ValueChanged<NavTab> onSelectTab;
-  final VoidCallback onScanTap;
+  final VoidCallback? onScanTap;
+  final bool studentMode;
 
   static const _selectedFill = Color(0xFFFDFEED);
   static const _selectedInk = Color(0xFF181818);
@@ -80,20 +82,22 @@ class FloatingBottomNav extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          SizedBox.square(
-            dimension: 54,
-            child: IconButton.filled(
-              key: const Key('nav_scan_btn'),
-              tooltip: 'Start NFC Attendance Scan',
-              onPressed: onScanTap,
-              style: IconButton.styleFrom(
-                backgroundColor: TapTrackColors.nfcBlue,
-                foregroundColor: Colors.white,
+          if (onScanTap != null) ...[
+            const SizedBox(width: 8),
+            SizedBox.square(
+              dimension: 54,
+              child: IconButton.filled(
+                key: const Key('nav_scan_btn'),
+                tooltip: 'Start NFC Attendance Scan',
+                onPressed: onScanTap,
+                style: IconButton.styleFrom(
+                  backgroundColor: TapTrackColors.nfcBlue,
+                  foregroundColor: Colors.white,
+                ),
+                icon: const Icon(Icons.contactless_rounded, size: 28),
               ),
-              icon: const Icon(Icons.contactless_rounded, size: 28),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -101,7 +105,10 @@ class FloatingBottomNav extends StatelessWidget {
 
   Widget _buildTab(NavTab tab, Color idleInk) {
     final (label, glyph) = switch (tab) {
-      NavTab.home => ('Home', Icons.home_rounded),
+      NavTab.home =>
+        studentMode
+            ? ('Digital ID', Icons.badge_rounded)
+            : ('Home', Icons.home_rounded),
       NavTab.schedule => ('Schedule', Icons.calendar_month_rounded),
       NavTab.settings => ('Settings', Icons.settings_rounded),
     };
@@ -112,6 +119,9 @@ class FloatingBottomNav extends StatelessWidget {
         width: _slotWidth,
         height: _slotHeight,
         child: IconButton(
+          key: studentMode && tab == NavTab.settings
+              ? const Key('student_settings_btn')
+              : null,
           tooltip: label,
           onPressed: () => onSelectTab(tab),
           style: IconButton.styleFrom(

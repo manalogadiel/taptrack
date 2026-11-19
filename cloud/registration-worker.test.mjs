@@ -85,7 +85,7 @@ test("device registration syncs students automatically and requires professor ap
   try {
     for (const migration of [
       "0001_registrations", "0002_registration_updates", "0003_professor_sign_in",
-      "0004_student_google_sign_in", "0005_device_registration", "0006_class_schedule_sync",
+      "0004_student_google_sign_in", "0005_device_registration", "0006_class_schedule_sync", "0007_registration_section_lookup",
     ]) {
       sqlite.exec(readFileSync(new URL("./migrations/" + migration + ".sql", import.meta.url), "utf8"));
     }
@@ -203,6 +203,19 @@ test("device registration syncs students automatically and requires professor ap
     assert.equal((await publish(professor, { ...course, members: [] })).status, 200);
     assert.deepEqual(await (await schedules(student)).json(), { schedules: [] });
     assert.equal((await publish(professor, course)).status, 200);
+    const corrected = {
+      ...update, id: "52345678-1234-1234-1234-123456789abc",
+      sr_code: "26-201", section: "A, B",
+    };
+    assert.equal((await submit(otherStudent, corrected)).status, 409);
+    assert.equal((await submit(student, { ...corrected, sr_code: "26-102" })).status, 409);
+    const beforeCorrection = await (await feed(professor)).json();
+    assert.equal((await submit(student, corrected)).status, 201);
+    assert.equal((await submit(student, first)).status, 200);
+    assert.equal((await submit(student, corrected)).status, 200);
+    assert.deepEqual((await (await feed(professor, beforeCorrection.next)).json()).registrations, [corrected]);
+    assert.deepEqual(await (await schedules(student)).json(), { schedules: [received] });
+    assert.deepEqual(await (await schedules(otherStudent)).json(), { schedules: [] });
     sqlite.prepare("UPDATE professor_devices SET status = 'revoked'").run();
     assert.deepEqual(await (await schedules(student)).json(), { schedules: [] });
     assert.equal((await feed(professor)).status, 403);

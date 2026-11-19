@@ -122,7 +122,7 @@ void main() {
     );
 
     testWidgets(
-      'Professor enrolls a registered student from the class folder',
+      'Professor filters by section and confirms multiple-section enrollment',
       (tester) async {
         final course = await repo.createCourse(
           professorId: prof.id,
@@ -134,8 +134,15 @@ void main() {
           srCode: '24-10001',
           fullName: 'Juan Dela Cruz',
           program: 'CS',
-          section: 'Sec A',
+          section: 'Sec A, Sec B',
           nfcUid: '04:01:02:03',
+        );
+        await repo.registerSchoolId(
+          srCode: '24-10002',
+          fullName: 'Maria Santos',
+          program: 'CS',
+          section: 'Sec C',
+          nfcUid: '04:02:02:03',
         );
         var rosterChanges = 0;
         await tester.pumpWidget(
@@ -154,10 +161,22 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Add students'));
         await tester.pumpAndSettle();
+        await tester.tap(find.text('All sections'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Sec B').last);
+        await tester.pumpAndSettle();
+        expect(find.text('Maria Santos'), findsNothing);
+        expect(
+          find.text('Multiple sections. Verify class membership.'),
+          findsOneWidget,
+        );
         await tester.enterText(find.byType(TextField), '24-10001');
         await tester.tap(find.text('Juan Dela Cruz'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Add selected (1)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Verify class membership'), findsOneWidget);
+        await tester.tap(find.text('Confirm and add'));
         await tester.pumpAndSettle();
 
         expect(find.text('Juan Dela Cruz'), findsOneWidget);

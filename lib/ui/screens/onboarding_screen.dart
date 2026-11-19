@@ -5,6 +5,7 @@ import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
 import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
+import 'package:taptrack/ui/widgets/student_registration_fields.dart';
 
 /// Role selection and local profile setup for Professor or Student mode.
 class OnboardingScreen extends StatefulWidget {
@@ -76,11 +77,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _profPinCtrl = TextEditingController();
   bool _seedStarter = false;
 
-  // Student fields
-  final _stuSrCtrl = TextEditingController();
-  final _stuSectionCtrl = TextEditingController();
-  final _stuNameCtrl = TextEditingController();
-  final _stuProgCtrl = TextEditingController(text: 'BS Computer Science');
+  final _studentInput = StudentRegistrationInput();
 
   @override
   void dispose() {
@@ -88,10 +85,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _profDeptCtrl.dispose();
     _profEmailCtrl.dispose();
     _profPinCtrl.dispose();
-    _stuSrCtrl.dispose();
-    _stuSectionCtrl.dispose();
-    _stuNameCtrl.dispose();
-    _stuProgCtrl.dispose();
+    _studentInput.dispose();
     super.dispose();
   }
 
@@ -139,24 +133,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         if (!mounted) return;
         widget.onCompleted(AppRole.professor, prof.id);
       } else {
-        final sr = _stuSrCtrl.text.trim();
-        final name = _stuNameCtrl.text.trim();
-        final prog = _stuProgCtrl.text.trim();
-        final section = _stuSectionCtrl.text.trim();
-
-        if (sr.isEmpty || name.isEmpty || prog.isEmpty || section.isEmpty) {
+        final program = _studentInput.program.text.trim();
+        final error = _studentInput.validate(program);
+        if (error != null) {
           setState(() {
             _saving = false;
-            _error = 'Complete all fields';
+            _error = error;
           });
           return;
         }
 
+        final name = _studentInput.name;
         final student = await widget.repository.createStudentAccount(
-          srCode: sr,
-          fullName: name,
-          program: prog,
-          section: section,
+          srCode: _studentInput.sr.text.trim(),
+          fullName: name.fullName,
+          nameParts: name,
+          program: program,
+          section: _studentInput.section,
         );
         await widget.pinLockService.activateProfile(
           AppRole.student,
@@ -349,36 +342,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                 ),
               ] else ...[
-                _buildFieldLabel(tt, 'SR Code'),
-                TextField(
-                  key: const Key('stu_sr_field'),
-                  controller: _stuSrCtrl,
-                  decoration: const InputDecoration(hintText: '24-00001'),
-                ),
-                const SizedBox(height: 14),
-                _buildFieldLabel(tt, 'Full Name'),
-                TextField(
-                  key: const Key('stu_name_field'),
-                  controller: _stuNameCtrl,
-                  decoration: const InputDecoration(
-                    hintText: 'Juan A. Dela Cruz',
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _buildFieldLabel(tt, 'Program'),
-                TextField(
-                  key: const Key('stu_program_field'),
-                  controller: _stuProgCtrl,
-                  decoration: const InputDecoration(
-                    hintText: 'BS Computer Science',
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _buildFieldLabel(tt, 'Section'),
-                TextField(
-                  key: const Key('stu_section_field'),
-                  controller: _stuSectionCtrl,
-                  decoration: const InputDecoration(hintText: 'Class Section'),
+                StudentRegistrationFields(
+                  input: _studentInput,
+                  keyPrefix: 'stu',
                 ),
               ],
               if (_error != null) ...[

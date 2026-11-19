@@ -52,7 +52,7 @@ async function readJsonObject(request, maxBytes = 4096) {
 async function readRegistration(request) {
   const row = await readJsonObject(request);
   if (!row) return null;
-  const limits = { id: 80, sr_code: 40, full_name: 100, program: 100, section: 100, nfc_uid: 60 };
+  const limits = { id: 80, sr_code: 40, full_name: 100, program: 100, section: 256, nfc_uid: 60 };
   for (const [field, limit] of Object.entries(limits)) {
     if (typeof row[field] !== "string") return null;
     row[field] = row[field].trim();
@@ -96,6 +96,10 @@ async function submit(request, db, account, owner = null) {
   if (owner === null && (row.sr_code !== account.sr_code || row.section !== account.section)) {
     return reply({ error: "Registration outside access scope" }, 403);
   }
+  if (owner !== null) {
+    const revised = await reviseDeviceRegistration(db, account.cohort, owner, row);
+    if (revised) return revised;
+  }
   const save = await db.prepare(
     `INSERT INTO pending_registrations
        (id, cohort, sr_code, full_name, program, section, nfc_uid, student_device)
@@ -126,6 +130,38 @@ async function submit(request, db, account, owner = null) {
     existing.student_device === owner && existing.google_student_subject === null
     ? reply({ saved: true })
     : reply({ error: "Registration conflict" }, 409);
+}
+
+async function reviseDeviceRegistration(db, cohort, owner, row) {
+  const saved = await db.prepare(
+    `UPDATE pending_registrations AS current
+     SET id = ?, sr_code = ?, full_name = ?, program = ?, section = ?
+     WHERE current.student_device = ? AND current.cohort = ?
+       AND current.nfc_uid = ? AND current.google_student_subject IS NULL
+       AND (current.sr_code <> ? OR current.full_name <> ? OR current.program <> ? OR current.section <> ?)
+       AND NOT EXISTS (SELECT 1 FROM registration_events WHERE id = ?)
+       AND NOT EXISTS (
+         SELECT 1 FROM pending_registrations AS other
+         WHERE other.sr_code = ? COLLATE NOCASE AND other.sequence <> current.sequence
+       )
+     RETURNING id`,
+  ).bind(
+    row.id, row.sr_code, row.full_name, row.program, row.section,
+    owner, cohort, row.nfc_uid,
+    row.sr_code, row.full_name, row.program, row.section,
+    row.id, row.sr_code,
+  ).first();
+  if (saved) return reply({ saved: true }, 201);
+
+  // A retried event can use the student's previous SR code.
+  const replay = await db.prepare(
+    `SELECT event.id FROM registration_events AS event
+     JOIN pending_registrations AS student ON student.cohort = event.cohort
+       AND student.nfc_uid = event.nfc_uid AND student.student_device = ?
+     WHERE event.id = ? AND event.cohort = ? AND event.nfc_uid = ?
+       AND event.sr_code = ? AND event.full_name = ? AND event.program = ? AND event.section = ?`,
+  ).bind(owner, row.id, cohort, row.nfc_uid, row.sr_code, row.full_name, row.program, row.section).first();
+  return replay ? reply({ saved: true }) : null;
 }
 
 async function download(db, account, url) {
@@ -217,13 +253,18 @@ async function studentSchedules(request, db, hash) {
   const { results } = await db.prepare(
     `SELECT shares.meetings FROM pending_registrations AS student
      LEFT JOIN class_schedule_members AS members
-       ON members.sr_code = student.sr_code COLLATE NOCASE
-       AND members.nfc_uid = student.nfc_uid COLLATE NOCASE
+       ON members.nfc_uid = student.nfc_uid COLLATE NOCASE
+       AND (members.sr_code = student.sr_code COLLATE NOCASE OR EXISTS (
+         SELECT 1 FROM registration_events AS previous
+         WHERE previous.cohort = student.cohort AND previous.nfc_uid = student.nfc_uid
+           AND previous.sr_code = members.sr_code COLLATE NOCASE
+       ))
      LEFT JOIN professor_devices AS professor
        ON professor.token_hash = members.professor_device AND professor.status = 'approved'
      LEFT JOIN class_schedule_shares AS shares
        ON shares.professor_device = professor.token_hash AND shares.course_id = members.course_id
      WHERE student.student_device = ? AND student.cohort = 'taptrack-university'
+     GROUP BY shares.professor_device, shares.course_id, shares.meetings
      ORDER BY shares.professor_device, shares.course_id`,
   ).bind(hash).all();
 

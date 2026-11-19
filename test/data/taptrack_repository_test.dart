@@ -55,7 +55,7 @@ void main() {
 
       final migrated = await AppDatabase.openDefault(fileName: 'legacy.db');
       try {
-        expect(await migrated.raw.getVersion(), 5);
+        expect(await migrated.raw.getVersion(), 6);
         final students = await migrated.raw.query('students');
         final student = students.singleWhere((row) => row['id'] == 'student');
         final demo = students.singleWhere((row) => row['id'] == 'demo');
@@ -105,6 +105,7 @@ void main() {
     );
     await before.raw.execute('DROP TABLE profile_photos');
     await before.raw.execute('DROP TABLE student_schedule_cache');
+    await before.raw.execute('ALTER TABLE students DROP COLUMN name_parts');
     await before.raw.setVersion(2);
     await before.close();
 
@@ -113,7 +114,7 @@ void main() {
       final students = await TapTrackRepository(after)
           .listStudents(localAccountsOnly: true);
       expect(students.single.id, demo.id);
-      expect(await after.raw.getVersion(), 5);
+      expect(await after.raw.getVersion(), 6);
     } finally {
       await after.close();
     }
@@ -421,21 +422,31 @@ void main() {
     test(
       'installs a newer registration for the same card and ignores old replays',
       () async {
-        Future<Student> receive(String id, String name) =>
-            repo.registerSchoolId(
-              srCode: '24-10000',
-              fullName: name,
-              program: 'CS',
-              section: 'A',
-              nfcUid: '04:11:22:33',
-              remoteRegistrationId: id,
-            );
+        Future<Student> receive(
+          String id,
+          String name, {
+          bool edited = false,
+        }) => repo.registerSchoolId(
+          srCode: edited ? '24-10002' : '24-10000',
+          fullName: name,
+          program: 'CS',
+          section: edited ? 'A, B' : 'A',
+          nfcUid: '04:11:22:33',
+          remoteRegistrationId: id,
+        );
         final original = await receive('initial-registration', 'Student');
-        final revised = await receive('edited-registration', 'Edited Student');
+        final revised = await receive(
+          'edited-registration',
+          'Edited Student',
+          edited: true,
+        );
         final replay = await receive('initial-registration', 'Student');
 
         expect(revised.id, original.id);
+        expect(revised.srCode, '24-10002');
+        expect(revised.sections, ['A', 'B']);
         expect(revised.fullName, 'Edited Student');
+        expect(replay.srCode, revised.srCode);
         expect(replay.fullName, revised.fullName);
         expect(await db.raw.query('pending_registrations'), hasLength(2));
       },

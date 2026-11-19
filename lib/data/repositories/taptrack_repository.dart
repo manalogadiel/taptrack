@@ -565,6 +565,7 @@ class TapTrackRepository {
     required String program,
     DateTime? at,
     String section = '',
+    StudentName? nameParts,
   }) async {
     final session = await getSession(sessionId);
     if (session == null) {
@@ -583,6 +584,7 @@ class TapTrackRepository {
         ? await registerSchoolId(
             srCode: srCode,
             fullName: fullName,
+            nameParts: nameParts,
             program: program,
             section: section,
             nfcUid: normalizedUid,
@@ -1055,6 +1057,7 @@ class TapTrackRepository {
     required String fullName,
     required String program,
     required String section,
+    StudentName? nameParts,
   }) async {
     final now = DateTime.now().toIso8601String();
     final id = _uuid.v4();
@@ -1062,8 +1065,9 @@ class TapTrackRepository {
       'id': id,
       'sr_code': srCode.trim(),
       'full_name': fullName.trim(),
+      if (nameParts != null) 'name_parts': _encodeStudentName(nameParts),
       'program': program.trim(),
-      'section': section.trim(),
+      'section': parseStudentSections(section).join(', '),
       'local_account': 1,
       'created_at': now,
       'updated_at': now,
@@ -1250,12 +1254,16 @@ class TapTrackRepository {
     required String nfcUid,
     String? courseId,
     String? localAccountId,
+    StudentName? nameParts,
     String? remoteRegistrationId,
   }) async {
     final code = srCode.trim();
     final name = fullName.trim();
     final subject = program.trim();
-    final group = section.trim();
+    final group = parseStudentSections(section).join(', ');
+    final profileParts = nameParts == null
+        ? null
+        : _encodeStudentName(nameParts);
     final uid = normalizeUid(nfcUid);
     if ([code, name, subject, group, uid].any((value) => value.isEmpty)) {
       throw const FormatException('Complete student details');
@@ -1273,8 +1281,8 @@ class TapTrackRepository {
         if (installed.isNotEmpty) {
           final saved = await txn.query(
             'students',
-            where: 'sr_code = ? AND nfc_uid = ? AND deleted_at IS NULL',
-            whereArgs: [code, uid],
+            where: 'nfc_uid = ? AND deleted_at IS NULL',
+            whereArgs: [uid],
             limit: 1,
           );
           if (saved.isEmpty) throw StateError('Registration no longer linked');
@@ -1283,14 +1291,19 @@ class TapTrackRepository {
       }
       final rows = await txn.query(
         'students',
-        where: 'sr_code = ? OR nfc_uid = ?',
-        whereArgs: [code, uid],
+        where: localAccountId == null
+            ? 'sr_code = ? OR nfc_uid = ?'
+            : 'sr_code = ? OR nfc_uid = ? OR id = ?',
+        whereArgs: [code, uid, ?localAccountId],
       );
       final existing = rows.isEmpty ? null : rows.first;
       if (rows.length > 1 ||
           (existing != null &&
               (existing['deleted_at'] != null ||
-                  existing['sr_code'] != code ||
+                  (existing['sr_code'] != code &&
+                      localAccountId == null &&
+                      (remoteRegistrationId == null ||
+                          existing['nfc_uid'] != uid)) ||
                   (existing['nfc_uid'] != null &&
                       existing['nfc_uid'] != uid))) ||
           (localAccountId != null &&
@@ -1302,15 +1315,21 @@ class TapTrackRepository {
       final changed =
           existing == null ||
           existing['nfc_uid'] != uid ||
+          existing['sr_code'] != code ||
           existing['full_name'] != name ||
           existing['program'] != subject ||
           existing['section'] != group;
-      if (changed &&
+      if ((changed ||
+              (profileParts != null &&
+                  existing['name_parts'] != profileParts)) &&
           (remoteRegistrationId == null ||
               existing?['local_account'] != 1 ||
               existing?['nfc_uid'] == null)) {
         final values = {
+          'sr_code': code,
           'full_name': name,
+          if (profileParts != null || existing?['full_name'] != name)
+            'name_parts': profileParts,
           'program': subject,
           'section': group,
           'nfc_uid': uid,
@@ -1322,7 +1341,6 @@ class TapTrackRepository {
           await txn.insert('students', {
             ...values,
             'id': studentId,
-            'sr_code': code,
             'created_at': now,
           });
         } else {
@@ -1549,6 +1567,24 @@ class TapTrackRepository {
     updatedAt: DateTime.parse(row['updated_at'] as String),
   );
 
+  String _encodeStudentName(StudentName parts) => jsonEncode({
+    'first': parts.first,
+    'last': parts.last,
+    'middle': parts.middleInitial,
+    'suffix': parts.suffix,
+  });
+
+  StudentName? _decodeStudentName(String? value) {
+    if (value == null) return null;
+    final parts = jsonDecode(value) as Map<String, dynamic>;
+    return StudentName(
+      first: parts['first'] as String,
+      last: parts['last'] as String,
+      middleInitial: parts['middle'] as String,
+      suffix: parts['suffix'] as String,
+    );
+  }
+
   Student _mapStudent(Map<String, Object?> row) => Student(
     id: row['id'] as String,
     srCode: row['sr_code'] as String,
@@ -1556,6 +1592,7 @@ class TapTrackRepository {
     program: row['program'] as String,
     nfcUid: row['nfc_uid'] as String?,
     section: row['section'] as String? ?? '',
+    nameParts: _decodeStudentName(row['name_parts'] as String?),
     nfcUidHash: row['nfc_uid_hash'] as String?,
     createdAt: DateTime.parse(row['created_at'] as String),
     updatedAt: DateTime.parse(row['updated_at'] as String),

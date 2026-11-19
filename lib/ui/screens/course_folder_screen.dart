@@ -7,6 +7,7 @@ import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/pdf/attendance_pdf_service.dart';
 import 'package:taptrack/ui/screens/pdf_viewer_screen.dart';
 import 'package:taptrack/ui/screens/roster_picker_screen.dart';
+import 'package:taptrack/ui/widgets/student_section_details.dart';
 
 /// Course detail folder showing past Attendance Sessions and enrolled Students.
 class CourseFolderScreen extends StatefulWidget {
@@ -347,6 +348,13 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                       '${student.srCode} • ${student.program}',
                       style: TextStyle(color: tt.textSecondary, fontSize: 12),
                     ),
+                    if (student.sections.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      DefaultTextStyle(
+                        style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                        child: StudentSectionDetails(student: student),
+                      ),
+                    ],
                   ],
                 ),
               ),

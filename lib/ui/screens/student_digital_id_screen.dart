@@ -13,7 +13,7 @@ class StudentDigitalIdScreen extends StatefulWidget {
   const StudentDigitalIdScreen({
     super.key,
     required this.student,
-    required this.onSettings,
+    this.onSettings,
     this.onRegister,
     this.onSchedule,
     this.onEditProfile,
@@ -22,7 +22,7 @@ class StudentDigitalIdScreen extends StatefulWidget {
   });
 
   final Student student;
-  final VoidCallback onSettings;
+  final VoidCallback? onSettings;
   final VoidCallback? onRegister;
   final VoidCallback? onSchedule;
   final VoidCallback? onEditProfile;
@@ -33,9 +33,11 @@ class StudentDigitalIdScreen extends StatefulWidget {
   State<StudentDigitalIdScreen> createState() => _StudentDigitalIdScreenState();
 }
 
-class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
+class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen>
+    with WidgetsBindingObserver {
   Timer? _ticker;
-  late String _token;
+  String _token = '';
+  int? _lastBucket;
   late int _secondsRemaining;
 
   DateTime _now() => (widget.clock ?? DateTime.now)();
@@ -43,6 +45,12 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _startTicker();
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
     _refreshToken();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -51,13 +59,26 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startTicker();
+    } else {
+      _ticker?.cancel();
+    }
+  }
+
+  @override
   void didUpdateWidget(StudentDigitalIdScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.student != widget.student) _refreshToken();
+    if (oldWidget.student != widget.student) {
+      _lastBucket = null;
+      _refreshToken();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     super.dispose();
   }
@@ -69,6 +90,9 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
 
     setState(() {
       _secondsRemaining = remaining;
+      final bucket = epochSec ~/ 30;
+      if (_lastBucket == bucket) return;
+      _lastBucket = bucket;
       _token = QrTokenCodec.encode(
         srCode: widget.student.srCode,
         fullName: widget.student.fullName,
@@ -101,15 +125,16 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen> {
                       icon: const Icon(Icons.calendar_month_outlined),
                       color: tt.textSecondary,
                     ),
-                  TextButton.icon(
-                    key: const Key('student_settings_btn'),
-                    onPressed: widget.onSettings,
-                    icon: const Icon(Icons.settings_outlined, size: 18),
-                    label: const Text('Settings'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: tt.textSecondary,
+                  if (widget.onSettings != null)
+                    TextButton.icon(
+                      key: const Key('student_settings_btn'),
+                      onPressed: widget.onSettings,
+                      icon: const Icon(Icons.settings_outlined, size: 18),
+                      label: const Text('Settings'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: tt.textSecondary,
+                      ),
                     ),
-                  ),
                 ],
               ),
               const SizedBox(height: 20),

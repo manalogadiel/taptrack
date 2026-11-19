@@ -335,11 +335,7 @@ class _ScannerScreenState extends State<ScannerScreen>
           _statusLabel = 'Unregistered Card';
         });
         final regData = await _withScannerSheet(
-          () => QuickRegisterSheet.show(
-            context,
-            nfcUid: uid,
-            section: widget.course.section,
-          ),
+          () => QuickRegisterSheet.show(context, nfcUid: uid),
         );
         if (!mounted) return;
         if (regData != null) {
@@ -349,6 +345,7 @@ class _ScannerScreenState extends State<ScannerScreen>
             nfcUid: uid,
             srCode: regData.srCode,
             fullName: regData.fullName,
+            nameParts: regData.name,
             program: regData.program,
             section: regData.section,
           );

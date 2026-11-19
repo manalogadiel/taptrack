@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 18
+    timeout-minutes: 12
     env:
       SOURCE_REVISION: f75ed3f42c81dfbfa8dcecd7f1ca33ed69c28fe4
       FLUTTER_VERSION: 3.47.4
@@ -50,7 +50,7 @@ jobs:
           plist="$app/Info.plist"
           test "$(plutil -extract CFBundleIdentifier raw "$plist")" = dev.taptrack.taptrack
           executable="$(plutil -extract CFBundleExecutable raw "$plist")"
-          lipo -verify_arch arm64 "$app/$executable"
+          lipo "$app/$executable" -verify_arch arm64
           package="$RUNNER_TEMP/taptrack-ipa"
           mkdir -p "$package/Payload"
           ditto "$app" "$package/Payload/Runner.app"

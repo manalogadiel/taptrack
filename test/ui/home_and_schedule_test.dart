@@ -235,6 +235,7 @@ void main() {
                 cloud: CloudRegistrationSyncService(
                   repo,
                   storage: InMemoryKeyValueStore(),
+                  hostedEndpoint: '',
                 ),
               ),
             ),
@@ -251,5 +252,64 @@ void main() {
         expect(find.text('HTTPS endpoint'), findsOneWidget);
       },
     );
+
+    testWidgets('hosted registration needs only a profile access token', (
+      tester,
+    ) async {
+      final prof = await repo.saveProfessor(
+        name: 'Prof. Elena Santos',
+        department: 'CS',
+        pinHash: '1234',
+      );
+      final storage = InMemoryKeyValueStore();
+      final old = CloudRegistrationSyncService(
+        repo,
+        storage: storage,
+        hostedEndpoint: '',
+      );
+      const token = '12345678901234567890123456789012';
+      final stale = CloudRegistrationConnection(
+        'https://old.example/registrations',
+        token,
+      );
+      await old.configure(prof.id, stale);
+      const endpoint = 'https://taptrack.example/registrations';
+      final hosted = CloudRegistrationSyncService(
+        repo,
+        storage: storage,
+        hostedEndpoint: endpoint,
+      );
+
+      expect(await hosted.connection(prof.id), isNull);
+      expect(() => hosted.configure(prof.id, stale), throwsFormatException);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SettingsScreen(
+              repository: repo,
+              pinLockService: pinLock,
+              professor: prof,
+              themeMode: ThemeMode.dark,
+              onThemeModeChanged: (_) {},
+              onLogout: () {},
+              cloud: hosted,
+            ),
+          ),
+        ),
+      );
+      final sync = find.text('Registration Sync');
+      await tester.ensureVisible(sync);
+      await tester.tap(sync);
+      await tester.pumpAndSettle();
+
+      expect(find.text('HTTPS endpoint'), findsNothing);
+      await tester.enterText(find.byType(TextField), token);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final saved = await hosted.connection(prof.id);
+      expect(saved?.endpoint.toString(), endpoint);
+      expect(saved?.token, token);
+    });
   });
 }

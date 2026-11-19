@@ -120,14 +120,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _syncSettings(BuildContext context) async {
     final id = widget.professor?.id ?? widget.student!.id;
-    final connection = await widget.cloud!.connection(id);
+    final cloud = widget.cloud!;
+    final connection = await cloud.connection(id);
     if (!context.mounted) return;
     final edited = await showDialog<({CloudRegistrationConnection? value})>(
       context: context,
-      builder: (_) => _SyncDialog(connection: connection),
+      builder: (_) => _SyncDialog(
+        connection: connection,
+        hostedEndpoint: cloud.hostedEndpoint,
+      ),
     );
     if (edited == null) return;
-    await widget.cloud!.configure(id, edited.value);
+    await cloud.configure(id, edited.value);
     widget.onSyncChanged?.call();
   }
 
@@ -366,8 +370,9 @@ class _NewPinDialogState extends State<_NewPinDialog> {
 }
 
 class _SyncDialog extends StatefulWidget {
-  const _SyncDialog({this.connection});
+  const _SyncDialog({this.connection, this.hostedEndpoint});
   final CloudRegistrationConnection? connection;
+  final Uri? hostedEndpoint;
 
   @override
   State<_SyncDialog> createState() => _SyncDialogState();
@@ -390,16 +395,21 @@ class _SyncDialogState extends State<_SyncDialog> {
   void _save() {
     try {
       final existing = widget.connection;
+      final endpoint = widget.hostedEndpoint?.toString() ?? _url.text.trim();
       final token =
           _token.text.trim().isEmpty &&
-              existing?.endpoint.toString() == _url.text.trim()
+              existing?.endpoint.toString() == endpoint
           ? existing!.token
           : _token.text;
       Navigator.pop(context, (
-        value: CloudRegistrationConnection(_url.text, token),
+        value: CloudRegistrationConnection(endpoint, token),
       ));
     } on FormatException {
-      setState(() => _error = 'Check URL and token');
+      setState(
+        () => _error = widget.hostedEndpoint == null
+            ? 'Check URL and token'
+            : 'Check the access token',
+      );
     }
   }
 
@@ -410,12 +420,14 @@ class _SyncDialogState extends State<_SyncDialog> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          TextField(
-            controller: _url,
-            keyboardType: TextInputType.url,
-            decoration: const InputDecoration(labelText: 'HTTPS endpoint'),
-          ),
-          const SizedBox(height: 10),
+          if (widget.hostedEndpoint == null) ...[
+            TextField(
+              controller: _url,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(labelText: 'HTTPS endpoint'),
+            ),
+            const SizedBox(height: 10),
+          ],
           TextField(
             controller: _token,
             obscureText: true,

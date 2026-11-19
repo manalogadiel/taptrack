@@ -8,14 +8,9 @@ import 'package:taptrack/services/auth/pin_lock_service.dart';
 
 class CloudRegistrationConnection {
   CloudRegistrationConnection(String url, String token)
-    : endpoint = Uri.parse(url.trim()),
+    : endpoint = _parseEndpoint(url),
       token = token.trim() {
-    if (endpoint.scheme != 'https' ||
-        endpoint.host.isEmpty ||
-        endpoint.userInfo.isNotEmpty ||
-        endpoint.hasQuery ||
-        endpoint.hasFragment ||
-        this.token.length < 32 ||
+    if (this.token.length < 32 ||
         !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(this.token)) {
       throw const FormatException('Invalid sync settings');
     }
@@ -25,13 +20,34 @@ class CloudRegistrationConnection {
   final String token;
 }
 
+Uri _parseEndpoint(String url) {
+  final endpoint = Uri.parse(url.trim());
+  if (endpoint.scheme != 'https' ||
+      endpoint.host.isEmpty ||
+      endpoint.userInfo.isNotEmpty ||
+      endpoint.hasQuery ||
+      endpoint.hasFragment) {
+    throw const FormatException('Invalid registration endpoint');
+  }
+  return endpoint;
+}
+
 enum RegistrationSyncResult { unconfigured, synced, offline, needsAttention }
 
 class CloudRegistrationSyncService {
-  CloudRegistrationSyncService(this.repository, {KeyValueStore? storage})
-    : _storage = storage ?? SecureKeyValueStore();
+  CloudRegistrationSyncService(
+    this.repository, {
+    KeyValueStore? storage,
+    String hostedEndpoint = const String.fromEnvironment(
+      'TAPTRACK_REGISTRATION_URL',
+    ),
+  }) : _storage = storage ?? SecureKeyValueStore(),
+       hostedEndpoint = hostedEndpoint.trim().isEmpty
+           ? null
+           : _parseEndpoint(hostedEndpoint);
 
   final TapTrackRepository repository;
+  final Uri? hostedEndpoint;
   final KeyValueStore _storage;
 
   String _key(String profile) => 'taptrack.registration.sync.$profile';
@@ -40,10 +56,13 @@ class CloudRegistrationSyncService {
     final raw = await _storage.read(_key(profile));
     if (raw == null) return null;
     final saved = jsonDecode(raw) as Map<String, dynamic>;
-    return CloudRegistrationConnection(
+    final connection = CloudRegistrationConnection(
       saved['url'] as String,
       saved['token'] as String,
     );
+    // Reuse credentials only for the endpoint they were saved against.
+    final hosted = hostedEndpoint;
+    return hosted == null || connection.endpoint == hosted ? connection : null;
   }
 
   Future<void> configure(
@@ -51,6 +70,10 @@ class CloudRegistrationSyncService {
     CloudRegistrationConnection? connection,
   ) {
     if (connection == null) return _storage.delete(_key(profile));
+    final hosted = hostedEndpoint;
+    if (hosted != null && connection.endpoint != hosted) {
+      throw const FormatException('Use the hosted registration endpoint');
+    }
     return _storage.write(
       _key(profile),
       jsonEncode({

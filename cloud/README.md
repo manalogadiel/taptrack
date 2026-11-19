@@ -1,8 +1,8 @@
 # Registration sync
 
 TapTrack syncs registrations while the app is open and on resume. Every profile
-configures its own HTTPS endpoint and access token in **Settings > Registration
-Sync**. Student devices queue NFC registrations in SQLite and send them after
+enters its own access token in **Settings > Registration Sync**. Student devices
+queue NFC registrations in SQLite and send them after
 reconnecting. Professor devices download new registrations for their assigned
 cohort and keep the roster available offline. Courses, schedules, and attendance
 history stay on-device.
@@ -21,6 +21,20 @@ npx wrangler deploy --config wrangler.local.toml
 Follow the [Cloudflare D1 setup guide](https://developers.cloudflare.com/d1/get-started/)
 for account setup and database creation. The app endpoint is the deployed Worker
 URL with `/registrations` appended.
+
+## Build the app for your hosted endpoint
+
+From the repository root, build the APK with the Worker endpoint:
+
+```sh
+flutter build apk --release --dart-define=TAPTRACK_REGISTRATION_URL=https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/registrations
+```
+
+The HTTPS URL is public build configuration. Hosted builds hide the URL field
+and keep per-profile access tokens in secure storage. Existing tokens are
+reused only for the same endpoint. Builds without the flag still allow manual
+endpoint configuration. Never include a profile token or Cloudflare credentials
+in build flags.
 
 ## Issue access
 

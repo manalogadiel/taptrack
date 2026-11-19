@@ -4,6 +4,8 @@ import 'package:taptrack/core/utils/pin_hasher.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
+import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
+import 'package:taptrack/ui/widgets/register_student.dart';
 import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
 import 'package:taptrack/ui/widgets/student_registration_fields.dart';
 
@@ -14,10 +16,12 @@ class OnboardingScreen extends StatefulWidget {
     required this.repository,
     required this.pinLockService,
     required this.onCompleted,
+    this.nfcService,
   });
 
   final TapTrackRepository repository;
   final PinLockService pinLockService;
+  final NfcScannerService? nfcService;
   final void Function(AppRole role, String profileId) onCompleted;
 
   @override
@@ -61,6 +65,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (mounted) widget.onCompleted(role, id);
     } catch (_) {
       if (mounted) setState(() => _error = 'Account unavailable');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _signInStudent() async {
+    final reader = widget.nfcService;
+    if (_saving || reader == null) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final student = await openSchoolIdSignIn(
+        context,
+        repository: widget.repository,
+        reader: reader,
+      );
+      if (student == null || !mounted) return;
+      await widget.pinLockService.activateProfile(AppRole.student, student.id);
+      if (mounted) widget.onCompleted(AppRole.student, student.id);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not open your profile.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -143,9 +170,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           return;
         }
 
+        final srCode = _studentInput.sr.text.trim();
+        final existing = await widget.repository.findStudentBySrCode(srCode);
+        if (!mounted) return;
+        if (existing?.nfcUid != null) {
+          setState(() {
+            _saving = false;
+            _error = 'This SR code is already saved here. Use Sign in with school ID.';
+          });
+          return;
+        }
         final name = _studentInput.name;
         final student = await widget.repository.createStudentAccount(
-          srCode: _studentInput.sr.text.trim(),
+          srCode: srCode,
           fullName: name.fullName,
           nameParts: name,
           program: program,
@@ -250,7 +287,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             student.fullName,
                             'Student',
                             Icons.badge_rounded,
-                            () => _openAccount(AppRole.student, student.id),
+                            student.nfcUid != null && widget.nfcService != null
+                                ? _signInStudent
+                                : () =>
+                                      _openAccount(AppRole.student, student.id),
                           ),
                         const SizedBox(height: 20),
                       ],
@@ -342,6 +382,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                 ),
               ] else ...[
+                if (widget.nfcService != null) ...[
+                  OutlinedButton.icon(
+                    onPressed: _saving ? null : _signInStudent,
+                    icon: const Icon(Icons.contactless_rounded),
+                    label: const Text('Sign in with school ID'),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 StudentRegistrationFields(
                   input: _studentInput,
                   keyPrefix: 'stu',

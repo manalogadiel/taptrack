@@ -17,6 +17,7 @@ class StudentDigitalIdScreen extends StatefulWidget {
     this.onRegister,
     this.onSchedule,
     this.onEditProfile,
+    this.onSchoolIdSignIn,
     this.clock,
     this.profilePhoto,
   });
@@ -26,6 +27,7 @@ class StudentDigitalIdScreen extends StatefulWidget {
   final VoidCallback? onRegister;
   final VoidCallback? onSchedule;
   final VoidCallback? onEditProfile;
+  final VoidCallback? onSchoolIdSignIn;
   final DateTime Function()? clock;
   final Uint8List? profilePhoto;
 
@@ -227,6 +229,14 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen>
                   label: const Text('Register School ID'),
                 ),
               ],
+              if (widget.onSchoolIdSignIn != null &&
+                  widget.student.nfcUid == null)
+                Center(
+                  child: TextButton(
+                    onPressed: widget.onSchoolIdSignIn,
+                    child: const Text('Sign in with school ID'),
+                  ),
+                ),
               const SizedBox(height: 22),
               Center(
                 child: Text(

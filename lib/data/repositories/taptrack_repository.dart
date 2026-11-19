@@ -1036,6 +1036,29 @@ class TapTrackRepository {
     return _mapStudent(rows.first);
   }
 
+  Future<Student?> signInWithSchoolId({
+    required String srCode,
+    required String nfcUid,
+  }) => _db.transaction((txn) async {
+    final rows = await txn.query(
+      'students',
+      where: 'LOWER(sr_code) = LOWER(?) AND UPPER(nfc_uid) = ? AND deleted_at IS NULL',
+      whereArgs: [srCode.trim(), normalizeUid(nfcUid)],
+      limit: 2,
+    );
+    if (rows.length != 1) return null;
+    final student = _mapStudent(rows.single);
+    if (rows.single['local_account'] != 1) {
+      await txn.update(
+        'students',
+        {'local_account': 1},
+        where: 'id = ?',
+        whereArgs: [student.id],
+      );
+    }
+    return student;
+  });
+
   Future<Student> saveLocalStudentProfile({
     required String srCode,
     required String fullName,

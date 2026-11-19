@@ -4,6 +4,16 @@ import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
 import 'package:taptrack/ui/widgets/quick_register_sheet.dart';
 
+Future<Student?> openSchoolIdSignIn(
+  BuildContext context, {
+  required TapTrackRepository repository,
+  required NfcScannerService reader,
+}) => QuickRegisterSheet.openSignIn(
+  context,
+  reader: reader,
+  signIn: (sr, uid) => repository.signInWithSchoolId(srCode: sr, nfcUid: uid),
+);
+
 Future<Student?> registerStudent(
   BuildContext context, {
   required TapTrackRepository repository,
@@ -39,6 +49,39 @@ Future<Student?> registerStudent(
     }
     return student;
   } on StateError {
+    if (account != null && !editProfile && context.mounted) {
+      final existing = await repository.findStudentByUid(data.nfcUid);
+      if (context.mounted &&
+          existing?.id != account.id &&
+          existing?.nfcUid != null &&
+          existing?.srCode.toLowerCase() == data.srCode.toLowerCase()) {
+        final open = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Open your saved profile?'),
+            content: const Text(
+              'This school ID and SR code already match a profile on this phone.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Sign in'),
+              ),
+            ],
+          ),
+        );
+        if (open != true || !context.mounted) return null;
+        final signedIn = await repository.signInWithSchoolId(
+          srCode: data.srCode,
+          nfcUid: data.nfcUid,
+        );
+        if (signedIn != null) return signedIn;
+      }
+    }
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Card or SR code already linked')),

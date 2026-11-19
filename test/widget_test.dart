@@ -86,6 +86,98 @@ void main() {
     expect(find.textContaining('QR refreshes'), findsOneWidget);
   });
 
+  for (final throughRegistration in [false, true]) {
+    testWidgets(
+      throughRegistration
+          ? 'duplicate registration opens the existing student account after confirmation'
+          : 'school ID sign-in requires the matching SR code',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2200);
+        tester.view.devicePixelRatio = 2;
+        addTearDown(tester.view.reset);
+        final db = await AppDatabase.openInMemory();
+        addTearDown(db.close);
+        final repo = TapTrackRepository(db);
+        final pin = PinLockService(store: InMemoryKeyValueStore());
+        final reader = MockNfcService();
+        final saved = await repo.registerSchoolId(
+          srCode: '24-10055',
+          fullName: 'Saved Student',
+          program: 'CS',
+          section: 'CS 3103',
+          nfcUid: '04:AB:12:CD',
+          remoteRegistrationId: 'registration-1',
+        );
+        final draft = await repo.createStudentAccount(
+          srCode: '24-10000',
+          fullName: 'Draft Student',
+          program: 'CS',
+          section: 'CS 3103',
+        );
+        await pin.activateProfile(AppRole.student, draft.id);
+        await tester.pumpWidget(
+          TapTrackApp(
+            repository: repo,
+            pinLockService: pin,
+            nfcService: reader,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final action = find.text(
+          throughRegistration ? 'Register School ID' : 'Sign in with school ID',
+        );
+        await tester.scrollUntilVisible(action, 140);
+        await tester.tap(action);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        reader.emitTap('04:AB:12:CD');
+        await tester.pumpAndSettle();
+
+        if (throughRegistration) {
+          for (final entry in {
+            'sr': saved.srCode,
+            'first': 'Draft',
+            'last': 'Student',
+            'section': 'IT 1105',
+          }.entries) {
+            final field = find.byKey(Key('quick_reg_${entry.key}_field'));
+            await tester.ensureVisible(field);
+            await tester.enterText(field, entry.value);
+          }
+          FocusManager.instance.primaryFocus?.unfocus();
+          final submit = find.byKey(const Key('quick_reg_submit_btn'));
+          await tester.ensureVisible(submit);
+          await tester.pumpAndSettle();
+          await tester.tap(submit);
+          await tester.pumpAndSettle();
+          expect(find.text('Open your saved profile?'), findsOneWidget);
+        } else {
+          final field = find.byKey(const Key('school_id_sign_in_sr'));
+          await tester.enterText(field, draft.srCode);
+          await tester.tap(find.text('Sign in'));
+          await tester.pumpAndSettle();
+          expect(
+            find.text(
+              'No profile on this phone matches this card and SR code.',
+            ),
+            findsOneWidget,
+          );
+          expect(await pin.getActiveProfileId(), draft.id);
+          await tester.enterText(field, saved.srCode);
+        }
+
+        await tester.tap(find.text('Sign in'));
+        await tester.pumpAndSettle();
+        expect(find.text('Saved Student'), findsOneWidget);
+        expect(find.text('Register School ID'), findsNothing);
+        expect(await pin.getActiveProfileId(), saved.id);
+        expect((await repo.findStudentById(saved.id))?.section, 'CS 3103');
+        expect((await repo.findStudentById(draft.id))?.nfcUid, isNull);
+        expect(await repo.listStudents(), hasLength(2));
+      },
+    );
+  }
+
   for (final role in [AppRole.professor, AppRole.student]) {
     testWidgets('${role.name} can register an ID from the scan page', (
       tester,

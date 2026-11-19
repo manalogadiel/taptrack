@@ -32,6 +32,7 @@ class QuickRegisterSheet extends StatefulWidget {
     this.student,
     this.fullScreen = false,
     this.expectedUid,
+    this.onSchoolIdSignIn,
   });
 
   final String? nfcUid;
@@ -39,6 +40,22 @@ class QuickRegisterSheet extends StatefulWidget {
   final Student? student;
   final bool fullScreen;
   final String? expectedUid;
+  final Future<Student?> Function(String srCode, String nfcUid)?
+  onSchoolIdSignIn;
+
+  static Future<Student?> openSignIn(
+    BuildContext context, {
+    required NfcScannerService reader,
+    required Future<Student?> Function(String srCode, String nfcUid) signIn,
+  }) => Navigator.of(context).push<Student>(
+    MaterialPageRoute(
+      builder: (_) => QuickRegisterSheet(
+        reader: reader,
+        fullScreen: true,
+        onSchoolIdSignIn: signIn,
+      ),
+    ),
+  );
 
   static Future<QuickRegisterData?> open(
     BuildContext context, {
@@ -83,6 +100,8 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
   bool _waitingForTap = false;
   bool _checking = false;
   bool get _editing => widget.expectedUid != null;
+  bool get _signingIn => widget.onSchoolIdSignIn != null;
+  bool _submitting = false;
   String? _error;
 
   @override
@@ -185,6 +204,69 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
     );
   }
 
+  Future<void> _submitSignIn() async {
+    final sr = _input.sr.text.trim();
+    final uid = _uid;
+    if (_submitting || uid == null) return;
+    if (sr.isEmpty) {
+      setState(() => _error = 'Enter your SR code.');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final student = await widget.onSchoolIdSignIn!(sr, uid);
+      if (!mounted) return;
+      if (student == null) {
+        setState(
+          () => _error =
+              'No profile on this phone matches this card and SR code.',
+        );
+        return;
+      }
+      Navigator.of(context).pop(student);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not open your profile. Try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  List<Widget> _signInFields(BuildContext context) => [
+    Text('SR code', style: Theme.of(context).textTheme.labelLarge),
+    const SizedBox(height: 6),
+    Semantics(
+      label: 'SR code',
+      child: TextField(
+        key: const Key('school_id_sign_in_sr'),
+        controller: _input.sr,
+        maxLength: 40,
+        textInputAction: TextInputAction.go,
+        onSubmitted: (_) => _submitSignIn(),
+        decoration: const InputDecoration(
+          hintText: '24-00001',
+          counterText: '',
+        ),
+      ),
+    ),
+    if (_error != null) ...[
+      const SizedBox(height: 8),
+      Text(
+        _error!,
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+    ],
+    const SizedBox(height: 16),
+    FilledButton(
+      onPressed: _submitting ? null : _submitSignIn,
+      child: const Text('Sign in'),
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) => widget.fullScreen
       ? _buildRegistrationPage(context)
@@ -208,7 +290,11 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
                   const SizedBox(width: 4),
                   Expanded(
                     child: Text(
-                      _editing ? 'Edit Profile' : 'Register ID',
+                      _signingIn
+                          ? 'Sign in with school ID'
+                          : _editing
+                          ? 'Edit Profile'
+                          : 'Register ID',
                       style: theme.textTheme.headlineSmall,
                     ),
                   ),
@@ -284,12 +370,16 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                'Student details',
+                                _signingIn
+                                    ? 'Confirm your SR code'
+                                    : 'Student details',
                                 key: _detailsHeading,
                                 style: theme.textTheme.titleLarge,
                               ),
                               const SizedBox(height: 12),
-                              ..._registrationFields(context),
+                              ...(_signingIn
+                                  ? _signInFields(context)
+                                  : _registrationFields(context)),
                             ],
                           ),
                         ),

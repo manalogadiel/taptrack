@@ -325,8 +325,38 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
       account: student,
       editProfile: editProfile,
     );
-    if (!mounted || saved == null || _student?.id != saved.id) return;
-    setState(() => _student = saved);
+    if (student != null && saved != null) {
+      await _openStudentProfile(student, saved);
+    }
+  }
+
+  Future<void> _signInStudent(BuildContext context, Student current) async {
+    final student = await openSchoolIdSignIn(
+      context,
+      repository: widget.repository,
+      reader: widget.nfcService,
+    );
+    if (student != null) await _openStudentProfile(current, student);
+  }
+
+  Future<void> _openStudentProfile(Student current, Student student) async {
+    if (!mounted || _student?.id != current.id) return;
+    if (student.id == current.id) {
+      setState(() => _student = student);
+    } else {
+      final photo = await widget.repository.profilePhoto(student.id);
+      if (!mounted || _student?.id != current.id) return;
+      await widget.pinLockService.setActiveProfileId(student.id);
+      if (!mounted || _student?.id != current.id) return;
+      setState(() {
+        _student = student;
+        _profilePhoto = photo;
+        _syncResult = null;
+        _studentTab = NavTab.home;
+        _studentSchedules.value = const [];
+      });
+      unawaited(_publishWidget());
+    }
     unawaited(_syncRegistrations());
   }
 
@@ -343,6 +373,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
           student: student,
           profilePhoto: _profilePhoto,
           onRegister: () => _registerCard(context, student),
+          onSchoolIdSignIn: () => _signInStudent(context, student),
           onEditProfile: () =>
               _registerCard(context, student, editProfile: true),
         ),
@@ -438,6 +469,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
         return OnboardingScreen(
           repository: widget.repository,
           pinLockService: widget.pinLockService,
+          nfcService: widget.nfcService,
           onCompleted: (_, _) => _restoreState(),
         );
       },

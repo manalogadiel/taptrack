@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -21,6 +23,7 @@ void main() {
     late AppDatabase db;
     late TapTrackRepository repo;
     late MockNfcService mockNfc;
+    late _TestCamera cameraPlatform;
     late Professor prof;
     late Course course;
 
@@ -28,6 +31,10 @@ void main() {
       db = await AppDatabase.openInMemory();
       repo = TapTrackRepository(db);
       mockNfc = MockNfcService();
+      cameraPlatform = _TestCamera();
+      final originalPlatform = MobileScannerPlatform.instance;
+      MobileScannerPlatform.instance = cameraPlatform;
+      addTearDown(() => MobileScannerPlatform.instance = originalPlatform);
       prof = await repo.saveProfessor(
         name: 'Prof. Elena Santos',
         department: 'CICS',
@@ -166,14 +173,28 @@ void main() {
         expect(find.text('Waiting for ID tap...'), findsOneWidget);
 
         await tester.tap(find.text('Open QR camera'));
+        await tester.pumpAndSettle();
+        final camera = tester.widget<MobileScanner>(find.byType(MobileScanner));
+        expect(camera.controller!.value.isRunning, isTrue);
+
+        final cameraRelease = cameraPlatform.release = Completer<void>();
+        await tester.tap(find.text('NFC'));
+        await tester.pumpAndSettle();
+        expect(find.byType(MobileScanner), findsNothing);
+        expect(find.text('Checking NFC...'), findsOneWidget);
+        mockNfc.emitTap('04:AA:BB:CC');
         await tester.pump();
-        expect(find.byType(MobileScanner), findsOneWidget);
-        await tester.tap(find.text('Pause camera to tap ID'));
-        await tester.pump();
+        expect(find.text('0 / 1'), findsOneWidget);
+
+        cameraRelease.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Waiting for ID tap...'), findsOneWidget);
+        await tester.tap(find.text('QR'));
+        await tester.pumpAndSettle();
         expect(find.byType(MobileScanner), findsNothing);
 
         mockNfc.emitTap('04:AA:BB:CC');
-        await tester.pump();
+        await tester.pumpAndSettle();
 
         expect(find.text('Scanned — Marked Present'), findsOneWidget);
         expect(find.text('1 / 1'), findsOneWidget);
@@ -192,7 +213,7 @@ void main() {
         await tester.pump();
         expect(find.byType(MobileScanner), findsNothing);
         mockNfc.emitTap('04:AA:BB:CC');
-        await tester.pump();
+        await tester.pumpAndSettle();
         expect(find.text('Already checked in'), findsOneWidget);
 
         await tester.tap(find.text('Open QR camera'));
@@ -244,4 +265,37 @@ void main() {
       },
     );
   });
+}
+
+class _TestCamera extends MobileScannerPlatform {
+  Completer<void>? release;
+
+  @override
+  Stream<BarcodeCapture?> get barcodesStream => const Stream.empty();
+
+  @override
+  Stream<TorchState> get torchStateStream => const Stream.empty();
+
+  @override
+  Stream<double> get zoomScaleStateStream => const Stream.empty();
+
+  @override
+  Widget buildCameraView() => const SizedBox.expand();
+
+  @override
+  Future<MobileScannerViewAttributes> start(StartOptions startOptions) async =>
+      const MobileScannerViewAttributes(
+        cameraDirection: CameraFacing.back,
+        currentTorchMode: TorchState.off,
+        size: Size(640, 480),
+      );
+
+  @override
+  Future<void> stop() async => release?.future;
+
+  @override
+  Future<void> updateScanWindow(Rect? window) async {}
+
+  @override
+  Future<void> dispose() async {}
 }

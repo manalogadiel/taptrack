@@ -35,6 +35,7 @@ class _ScannerScreenState extends State<ScannerScreen>
     with WidgetsBindingObserver {
   bool _qrMode = false;
   bool _qrCameraRequested = false;
+  bool _nfcSuspendedForCamera = false;
   bool _cameraFailed = false;
   MobileScannerController? _camera;
   Future<void> _cameraOperation = Future.value();
@@ -105,9 +106,13 @@ class _ScannerScreenState extends State<ScannerScreen>
       _qrMode = qr;
       _qrCameraRequested = qr && _hardware != NfcHardwareState.enabled;
       _glowState = ScannerGlowState.waiting;
-      _statusLabel = _qrCameraRequested ? 'Scan Student QR' : _nfcStatus;
+      _statusLabel = _qrCameraRequested
+          ? 'Scan Student QR'
+          : _nfcSuspendedForCamera
+          ? 'Checking NFC...'
+          : _nfcStatus;
     });
-    await _runCamera(_qrCameraRequested);
+    await _runCamera(_qrCameraRequested, restoreNfc: !_qrCameraRequested);
   }
 
   Future<void> _openQrCamera() async {
@@ -125,33 +130,47 @@ class _ScannerScreenState extends State<ScannerScreen>
       _qrCameraRequested = false;
       if (showWaiting) {
         _glowState = ScannerGlowState.waiting;
-        _statusLabel = _nfcStatus;
+        _statusLabel = 'Checking NFC...';
       }
     });
-    await _runCamera(false);
+    await _runCamera(false, restoreNfc: true);
   }
 
-  Future<void> _runCamera(bool start) {
+  bool get _shouldRunCamera =>
+      mounted &&
+      _qrCameraRequested &&
+      _foreground &&
+      !_handlingModal &&
+      !_closingSession &&
+      _session?.isOpen == true;
+
+  Future<void> _runCamera(bool start, {bool restoreNfc = false}) {
     final camera = _camera;
     if (camera == null) return Future.value();
     _cameraOperation = _cameraOperation.then((_) async {
       if (!mounted) return;
       try {
         if (start) {
-          if (!_qrMode ||
-              !_qrCameraRequested ||
-              !_foreground ||
-              _closingSession ||
-              _session?.closedAt != null) {
-            return;
-          }
+          if (!_shouldRunCamera) return;
+          // Android can suspend NFC polling while a camera client is active.
+          // Release our reader session before opening the camera.
+          _nfcSuspendedForCamera = true;
+          await widget.nfcService.stopListening();
+          if (!_shouldRunCamera) return;
           if (_cameraFailed) setState(() => _cameraFailed = false);
           await camera.start();
         } else {
           await camera.stop();
         }
       } catch (_) {
-        if (mounted && _qrMode) setState(() => _cameraFailed = true);
+        if (mounted && _qrCameraRequested) {
+          setState(() => _cameraFailed = true);
+        }
+      } finally {
+        if (restoreNfc && mounted && !_qrCameraRequested) {
+          _nfcSuspendedForCamera = false;
+          await _startNfc();
+        }
       }
     });
     return _cameraOperation;
@@ -177,7 +196,11 @@ class _ScannerScreenState extends State<ScannerScreen>
   };
 
   bool get _canReadNfc =>
-      mounted && _foreground && !_closingSession && _session?.isOpen == true;
+      mounted &&
+      _foreground &&
+      !_nfcSuspendedForCamera &&
+      !_closingSession &&
+      _session?.isOpen == true;
 
   Future<void> _startNfc() async {
     if (!_canReadNfc) return;
@@ -211,8 +234,8 @@ class _ScannerScreenState extends State<ScannerScreen>
     try {
       return await show();
     } finally {
-      if (mounted && _qrCameraRequested) await _runCamera(true);
       _handlingModal = false;
+      if (mounted && _qrCameraRequested) await _runCamera(true);
     }
   }
 

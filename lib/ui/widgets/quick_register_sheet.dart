@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
+import 'package:taptrack/ui/widgets/nfc_tap_guide.dart';
 import 'package:taptrack/ui/widgets/pvc_id_card_3d.dart';
 
 class QuickRegisterData {
@@ -233,6 +234,10 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
                             : MainAxisAlignment.start,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          if (_uid == null) ...[
+                            const Center(child: NfcTapGuide()),
+                            const SizedBox(height: 16),
+                          ],
                           Center(
                             child: Semantics(
                               liveRegion: true,

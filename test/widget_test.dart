@@ -8,6 +8,7 @@ import 'package:taptrack/core/utils/pin_hasher.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
 import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
+import 'package:taptrack/ui/widgets/nfc_tap_guide.dart';
 import 'package:taptrack/ui/widgets/pvc_id_card_3d.dart';
 
 void main() {
@@ -77,10 +78,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(PvcIdCard3D), findsOneWidget);
+      expect(find.byType(NfcTapGuide), findsOneWidget);
       reader.emitTap('04:AB:12:CD');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Student details'), findsOneWidget);
+      expect(find.byType(NfcTapGuide), findsNothing);
       for (final field in {
         'sr': '24-10000',
         'name': 'Student Reyes',

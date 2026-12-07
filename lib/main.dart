@@ -11,9 +11,9 @@ import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
 import 'package:taptrack/services/sync/cloud_registration_sync_service.dart';
 import 'package:taptrack/services/widget/home_widget_snapshot_service.dart';
 import 'package:taptrack/ui/screens/home_screen.dart';
-import 'package:taptrack/ui/screens/onboarding_screen.dart';
 import 'package:taptrack/ui/screens/scanner_screen.dart';
 import 'package:taptrack/ui/screens/schedule_screen.dart';
+import 'package:taptrack/ui/screens/select_account_screen.dart';
 import 'package:taptrack/ui/screens/settings_screen.dart';
 import 'package:taptrack/ui/screens/student_digital_id_screen.dart';
 import 'package:taptrack/ui/screens/student_schedule_screen.dart';
@@ -466,7 +466,7 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
             settingsTabBuilder: (context, _) => _settings(context),
           );
         }
-        return OnboardingScreen(
+        return SelectAccountScreen(
           repository: widget.repository,
           pinLockService: widget.pinLockService,
           nfcService: widget.nfcService,

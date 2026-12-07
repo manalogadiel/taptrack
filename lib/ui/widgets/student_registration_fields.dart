@@ -38,6 +38,21 @@ class StudentRegistrationInput {
 
   String get section => parseStudentSections(sections.text).join(', ');
 
+  String? validateIdentity() {
+    final parts = name;
+    if (parts.first.isEmpty || parts.last.isEmpty) {
+      return 'Enter the student’s first and last name.';
+    }
+    if (parts.middleInitial.isNotEmpty &&
+        !RegExp(r'^\p{L}\.$', unicode: true).hasMatch(parts.middleInitial)) {
+      return 'Enter one letter for the middle initial.';
+    }
+    if (parts.fullName.length > 100) {
+      return 'Shorten the student’s name.';
+    }
+    return null;
+  }
+
   String? validate(String programValue) {
     final parts = name;
     if ([
@@ -82,75 +97,140 @@ class StudentRegistrationFields extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _field(context, 'sr', 'SR code', '24-00001', input.sr, maxLength: 40),
-      _field(context, 'first', 'First name', 'Juan', input.first),
-      _field(
+      buildStudentField(
         context,
-        'middle',
-        'Middle initial (optional)',
-        'A.',
-        input.middle,
-        maxLength: 3,
+        keyPrefix: keyPrefix,
+        fieldKey: 'sr',
+        title: 'SR code',
+        placeholder: '24-00001',
+        controller: input.sr,
+        maxLength: 40,
       ),
-      _field(context, 'last', 'Last name', 'Dela Cruz', input.last),
-      _field(
-        context,
-        'suffix',
-        'Suffix (optional)',
-        'Jr.',
-        input.suffix,
-        maxLength: 12,
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 7,
+            child: buildStudentField(
+              context,
+              keyPrefix: keyPrefix,
+              fieldKey: 'first',
+              title: 'First name',
+              placeholder: 'Juan',
+              controller: input.first,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 3,
+            child: buildStudentField(
+              context,
+              keyPrefix: keyPrefix,
+              fieldKey: 'middle',
+              title: 'M.I.',
+              placeholder: 'A.',
+              controller: input.middle,
+              maxLength: 3,
+            ),
+          ),
+        ],
+      ),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 7,
+            child: buildStudentField(
+              context,
+              keyPrefix: keyPrefix,
+              fieldKey: 'last',
+              title: 'Last name',
+              placeholder: 'Dela Cruz',
+              controller: input.last,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 3,
+            child: buildStudentField(
+              context,
+              keyPrefix: keyPrefix,
+              fieldKey: 'suffix',
+              title: 'Suffix',
+              placeholder: 'Jr.',
+              controller: input.suffix,
+              maxLength: 12,
+            ),
+          ),
+        ],
       ),
       if (showProgram)
-        _field(
+        buildStudentField(
           context,
-          'prog',
-          'Program',
-          'BS Computer Science',
-          input.program,
+          keyPrefix: keyPrefix,
+          fieldKey: 'prog',
+          title: 'Program',
+          placeholder: 'BS Computer Science',
+          controller: input.program,
         ),
-      _field(
+      buildStudentField(
         context,
-        'section',
-        'Section',
-        'CS 3103, IT 1105',
-        input.sections,
+        keyPrefix: keyPrefix,
+        fieldKey: 'section',
+        title: 'Section',
+        placeholder: 'CS 3103, IT 1105',
+        controller: input.sections,
         maxLength: 256,
         helper: 'Separate multiple sections with commas.',
+        isLast: true,
       ),
     ],
   );
 
-  Widget _field(
-    BuildContext context,
-    String key,
-    String title,
-    String placeholder,
-    TextEditingController controller, {
+  static Widget buildStudentField(
+    BuildContext context, {
+    required String keyPrefix,
+    required String fieldKey,
+    required String title,
+    required String placeholder,
+    required TextEditingController controller,
     String? helper,
     int maxLength = 100,
+    bool isLast = false,
+    bool compact = false,
   }) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.only(bottom: compact ? 12 : 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: theme.textTheme.labelLarge),
-          const SizedBox(height: 6),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelLarge?.copyWith(
+              fontSize: compact ? 12 : 13,
+            ),
+          ),
+          SizedBox(height: compact ? 5 : 6),
           Semantics(
             label: title,
             child: TextField(
-              key: Key('${keyPrefix}_${key}_field'),
+              key: Key('${keyPrefix}_${fieldKey}_field'),
               controller: controller,
               maxLength: maxLength,
-              textInputAction: key == 'section'
+              textInputAction: isLast
                   ? TextInputAction.done
                   : TextInputAction.next,
-              textCapitalization: key == 'sr'
+              textCapitalization: fieldKey == 'sr'
                   ? TextCapitalization.none
                   : TextCapitalization.words,
               decoration: InputDecoration(
+                isDense: compact,
+                contentPadding: compact
+                    ? const EdgeInsets.symmetric(horizontal: 14, vertical: 12)
+                    : null,
                 hintText: placeholder,
                 hintStyle: TextStyle(
                   color: theme.colorScheme.onSurfaceVariant.withValues(

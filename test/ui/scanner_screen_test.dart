@@ -243,17 +243,28 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(PvcIdCard3D), findsOneWidget);
 
-        // Tap unknown NFC UID -> Day 1 registration modal
+        // Tap unknown NFC UID -> Day 1 compact 2-step registration modal
         mockNfc.emitTap('04:99:88:77');
         await tester.pumpAndSettle();
 
         expect(find.text('Unregistered Card'), findsOneWidget);
-        expect(find.byKey(const Key('quick_reg_sr_field')), findsOneWidget);
+        expect(find.text('Quick Register'), findsOneWidget);
+        expect(find.byKey(const Key('quick_reg_first_field')), findsOneWidget);
 
+        await tester.enterText(
+          find.byKey(const Key('quick_reg_first_field')),
+          'Jose',
+        );
+        await tester.enterText(
+          find.byKey(const Key('quick_reg_last_field')),
+          'Rizal',
+        );
+        await tester.tap(find.byKey(const Key('quick_reg_next_btn')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('quick_reg_sr_field')), findsOneWidget);
         for (final entry in {
           'sr': '24-10009',
-          'first': 'Jose',
-          'last': 'Rizal',
           'prog': 'BS Computer Science',
           'section': 'Sec A',
         }.entries) {

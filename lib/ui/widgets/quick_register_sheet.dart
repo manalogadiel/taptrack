@@ -81,6 +81,11 @@ class QuickRegisterSheet extends StatefulWidget {
   }) => showModalBottomSheet<QuickRegisterData>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * 0.72,
+    ),
     builder: (_) =>
         QuickRegisterSheet(nfcUid: nfcUid, reader: reader, student: student),
   );
@@ -102,6 +107,7 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
   bool get _editing => widget.expectedUid != null;
   bool get _signingIn => widget.onSchoolIdSignIn != null;
   bool _submitting = false;
+  int _sheetStep = 0; // 0 = Student Name, 1 = School Details
   String? _error;
 
   @override
@@ -395,40 +401,291 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
     );
   }
 
-  Widget _buildSheet(BuildContext context) => SafeArea(
-    child: SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        MediaQuery.viewInsetsOf(context).bottom + 20,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'Register School ID',
-            style: Theme.of(context).textTheme.titleLarge,
+  void _nextSheetStep() {
+    final err = _input.validateIdentity();
+    if (err != null) {
+      setState(() => _error = err);
+      return;
+    }
+    setState(() {
+      _error = null;
+      _sheetStep = 1;
+    });
+  }
+
+  Widget _buildSheet(BuildContext context) {
+    final tt = context.tt;
+    final showProgram = _editing || widget.student == null;
+    final viewInsets = MediaQuery.viewInsetsOf(context).bottom;
+    final meta = _uid != null
+        ? (_sheetStep == 1 && _input.name.fullName.isNotEmpty
+              ? _input.name.fullName
+              : _uid!)
+        : _readerLabel;
+
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      padding: EdgeInsets.only(bottom: viewInsets),
+      child: Container(
+        decoration: BoxDecoration(
+          color: tt.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Clean drag handle + title + quiet step metadata (no dividers, no step pills, no banner box)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: tt.surfaceHighest,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Quick Register',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ),
+                        Text(
+                          '${_sheetStep + 1} / 2',
+                          style: TextStyle(
+                            color: tt.textMuted,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    GestureDetector(
+                      onTap: _uid == null && !_checking ? _listen : null,
+                      child: Text(
+                        meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: tt.textSecondary,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Compact step fields
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_sheetStep == 0) ...[
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: 7,
+                              child: StudentRegistrationFields.buildStudentField(
+                                context,
+                                keyPrefix: 'quick_reg',
+                                fieldKey: 'first',
+                                title: 'First name',
+                                placeholder: 'Juan',
+                                controller: _input.first,
+                                compact: true,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 3,
+                              child: StudentRegistrationFields.buildStudentField(
+                                context,
+                                keyPrefix: 'quick_reg',
+                                fieldKey: 'middle',
+                                title: 'M.I.',
+                                placeholder: 'A.',
+                                controller: _input.middle,
+                                maxLength: 3,
+                                compact: true,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: 7,
+                              child: StudentRegistrationFields.buildStudentField(
+                                context,
+                                keyPrefix: 'quick_reg',
+                                fieldKey: 'last',
+                                title: 'Last name',
+                                placeholder: 'Dela Cruz',
+                                controller: _input.last,
+                                compact: true,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 3,
+                              child: StudentRegistrationFields.buildStudentField(
+                                context,
+                                keyPrefix: 'quick_reg',
+                                fieldKey: 'suffix',
+                                title: 'Suffix',
+                                placeholder: 'Jr.',
+                                controller: _input.suffix,
+                                maxLength: 12,
+                                isLast: true,
+                                compact: true,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ] else ...[
+                        StudentRegistrationFields.buildStudentField(
+                          context,
+                          keyPrefix: 'quick_reg',
+                          fieldKey: 'sr',
+                          title: 'SR code',
+                          placeholder: '24-00001',
+                          controller: _input.sr,
+                          maxLength: 40,
+                          compact: true,
+                        ),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (showProgram) ...[
+                              Expanded(
+                                child:
+                                    StudentRegistrationFields.buildStudentField(
+                                      context,
+                                      keyPrefix: 'quick_reg',
+                                      fieldKey: 'prog',
+                                      title: 'Program',
+                                      placeholder: 'BS Computer Science',
+                                      controller: _input.program,
+                                      compact: true,
+                                    ),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            Expanded(
+                              child:
+                                  StudentRegistrationFields.buildStudentField(
+                                    context,
+                                    keyPrefix: 'quick_reg',
+                                    fieldKey: 'section',
+                                    title: 'Section',
+                                    placeholder: 'CS-3101',
+                                    controller: _input.sections,
+                                    maxLength: 256,
+                                    isLast: true,
+                                    compact: true,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ],
+
+                      if (_error != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          _error!,
+                          style: TextStyle(color: tt.absent, fontSize: 12.5),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+
+              // Clean pinned bottom actions (no divider, no mismatched outlined box)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                child: Row(
+                  children: [
+                    TextButton(
+                      key: _sheetStep == 0
+                          ? null
+                          : const Key('quick_reg_back_btn'),
+                      onPressed: _sheetStep == 0
+                          ? () => Navigator.of(context).pop()
+                          : () => setState(() {
+                              _sheetStep = 0;
+                              _error = null;
+                            }),
+                      child: Text(
+                        _sheetStep == 0 ? 'Cancel' : 'Back',
+                        style: TextStyle(
+                          color: tt.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SizedBox(
+                        height: 48,
+                        child: FilledButton(
+                          key: _sheetStep == 0
+                              ? const Key('quick_reg_next_btn')
+                              : const Key('quick_reg_submit_btn'),
+                          onPressed: _sheetStep == 0
+                              ? _nextSheetStep
+                              : (_uid == null ? null : _submit),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: tt.primaryActionBg,
+                            foregroundColor: tt.primaryActionFg,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          child: Text(
+                            _sheetStep == 0
+                                ? 'Next'
+                                : (_editing ? 'Save Changes' : 'Register'),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              _uid == null ? Icons.nfc_rounded : Icons.check_circle_outline,
-            ),
-            title: Text(_uid == null ? _readerLabel : 'Card detected'),
-            trailing: _uid == null
-                ? TextButton(
-                    onPressed: _checking ? null : _listen,
-                    child: const Text('Recheck'),
-                  )
-                : null,
-          ),
-          ..._registrationFields(context),
-        ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   List<Widget> _registrationFields(BuildContext context) => [
     StudentRegistrationFields(

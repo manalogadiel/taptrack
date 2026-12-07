@@ -7,10 +7,12 @@ import 'package:taptrack/data/db/app_database.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
-import 'package:taptrack/ui/screens/onboarding_screen.dart';
+import 'package:taptrack/ui/screens/create_account_screen.dart';
+import 'package:taptrack/ui/screens/select_account_screen.dart';
 import 'package:taptrack/ui/screens/student_digital_id_screen.dart';
 import 'package:taptrack/ui/widgets/floating_bottom_nav.dart';
 import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
+import 'package:taptrack/ui/widgets/profile_avatar.dart';
 
 void main() {
   setUpAll(() {
@@ -33,51 +35,111 @@ void main() {
       await db.close();
     });
 
-    testWidgets('completes Professor Mode onboarding with 4-digit PIN setup', (
-      tester,
-    ) async {
-      AppRole? completedRole;
-      String? completedId;
+    testWidgets(
+      'CreateAccountScreen switches staged role cards and completes Professor setup',
+      (tester) async {
+        AppRole? completedRole;
+        String? completedId;
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark(),
-          home: OnboardingScreen(
-            repository: repo,
-            pinLockService: pinLock,
-            onCompleted: (role, id) {
-              completedRole = role;
-              completedId = id;
-            },
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: CreateAccountScreen(
+              repository: repo,
+              pinLockService: pinLock,
+              onCompleted: (role, id) {
+                completedRole = role;
+                completedId = id;
+              },
+            ),
           ),
-        ),
-      );
+        );
 
-      expect(find.text('Professor Mode'), findsOneWidget);
-      expect(find.text('Student Mode'), findsOneWidget);
+        expect(find.text('Professor Mode'), findsOneWidget);
+        expect(find.text('Student Mode'), findsOneWidget);
 
-      await tester.tap(find.text('Professor Mode'));
-      await tester.pumpAndSettle();
+        // Switch staged card to Student, then back to Professor
+        await tester.tap(find.byKey(const Key('stage_tab_student')));
+        await tester.pumpAndSettle();
+        expect(find.text('Digital ID · Schedule'), findsOneWidget);
 
-      await tester.enterText(
-        find.byKey(const Key('prof_name_field')),
-        'Prof. Elena Santos',
-      );
-      await tester.enterText(find.byKey(const Key('prof_dept_field')), 'CICS');
-      await tester.enterText(find.byKey(const Key('prof_pin_field')), '1234');
+        await tester.tap(find.byKey(const Key('stage_tab_professor')));
+        await tester.pumpAndSettle();
+        expect(find.text('Scan IDs · Export PDFs'), findsOneWidget);
 
-      final submitFinder = find.byKey(const Key('complete_onboarding_btn'));
-      await tester.ensureVisible(submitFinder);
-      await tester.pumpAndSettle();
-      await tester.tap(submitFinder);
-      await tester.pumpAndSettle();
+        final continueBtn = find.byKey(const Key('role_continue_btn'));
+        await tester.ensureVisible(continueBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(continueBtn);
+        await tester.pumpAndSettle();
 
-      expect(completedRole, AppRole.professor);
-      expect(completedId, isNotNull);
-      final savedProf = await repo.getActiveProfessor();
-      expect(savedProf?.name, 'Prof. Elena Santos');
-      expect(PinHasher.verifyPin('1234', savedProf!.pinHash), isTrue);
-    });
+        await tester.enterText(
+          find.byKey(const Key('prof_name_field')),
+          'Prof. Elena Santos',
+        );
+        await tester.enterText(
+          find.byKey(const Key('prof_dept_field')),
+          'CICS',
+        );
+        await tester.enterText(
+          find.byKey(const Key('prof_pin_field')),
+          '1234',
+        );
+
+        final submitFinder = find.byKey(const Key('complete_onboarding_btn'));
+        await tester.ensureVisible(submitFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(submitFinder);
+        await tester.pumpAndSettle();
+
+        expect(completedRole, AppRole.professor);
+        expect(completedId, isNotNull);
+        final savedProf = await repo.getActiveProfessor();
+        expect(savedProf?.name, 'Prof. Elena Santos');
+        expect(PinHasher.verifyPin('1234', savedProf!.pinHash), isTrue);
+      },
+    );
+
+    testWidgets(
+      'SelectAccountScreen shows saved profiles with first-letter circle and Add Account tile',
+      (tester) async {
+        await repo.saveProfessor(
+          name: 'Prof. Elena Santos',
+          department: 'CICS',
+          pinHash: PinHasher.hashPin('1234'),
+        );
+        await repo.createStudentAccount(
+          srCode: '24-10001',
+          fullName: 'Juan A. Dela Cruz',
+          program: 'BS Computer Science',
+          section: 'CS-3101',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: SelectAccountScreen(
+              repository: repo,
+              pinLockService: pinLock,
+              onCompleted: (_, _) {},
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Select Account'), findsOneWidget);
+        expect(find.text('Prof. Elena Santos'), findsOneWidget);
+        expect(find.text('Juan A. Dela Cruz'), findsOneWidget);
+        expect(find.byType(ProfileAvatar), findsNWidgets(2));
+        expect(ProfileAvatar.firstLetterFor('Prof. Elena Santos'), 'E');
+        expect(ProfileAvatar.firstLetterFor('Juan A. Dela Cruz'), 'J');
+
+        // Tapping Add Account navigates to separate CreateAccountScreen
+        await tester.tap(find.byKey(const Key('add_account_tile')));
+        await tester.pumpAndSettle();
+        expect(find.text('Select Mode'), findsOneWidget);
+      },
+    );
 
     testWidgets('PinPromptDialog rejects wrong PIN and accepts valid PIN', (
       tester,

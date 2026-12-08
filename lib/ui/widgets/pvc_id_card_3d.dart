@@ -406,8 +406,6 @@ class _PvcFinishOverlayPainter extends CustomPainter {
       oldDelegate.tilt != tilt;
 }
 
-/// Crisp vector studio-portrait silhouette of a male student for the ID card
-/// placeholder photo frame.
 class _PortraitSilhouettePainter extends CustomPainter {
   const _PortraitSilhouettePainter();
 
@@ -418,7 +416,6 @@ class _PortraitSilhouettePainter extends CustomPainter {
     final cx = w * 0.5;
     final rect = Offset.zero & size;
 
-    // Clean studio ID backdrop gradient
     final bgPaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
@@ -427,7 +424,6 @@ class _PortraitSilhouettePainter extends CustomPainter {
       ).createShader(rect);
     canvas.drawRect(rect, bgPaint);
 
-    // Subtle studio backlight halo behind the head
     final studioGlow = Paint()
       ..shader = RadialGradient(
         center: const Alignment(0, -0.18),
@@ -439,7 +435,6 @@ class _PortraitSilhouettePainter extends CustomPainter {
       ).createShader(rect);
     canvas.drawRect(rect, studioGlow);
 
-    // Unified dark slate silhouette paint with gentle vertical depth
     final silhouettePaint = Paint()
       ..isAntiAlias = true
       ..shader = const LinearGradient(
@@ -448,7 +443,6 @@ class _PortraitSilhouettePainter extends CustomPainter {
         colors: [Color(0xFF334155), Color(0xFF1E293B)],
       ).createShader(rect);
 
-    // 1. Shoulders & collared torso
     final torso = Path()
       ..moveTo(w * 0.04, h * 1.03)
       ..cubicTo(w * 0.06, h * 0.84, w * 0.14, h * 0.77, w * 0.28, h * 0.74)
@@ -459,7 +453,6 @@ class _PortraitSilhouettePainter extends CustomPainter {
       ..close();
     canvas.drawPath(torso, silhouettePaint);
 
-    // Subtle collared shirt V-neckline detail for an official ID look
     final collar = Path()
       ..moveTo(w * 0.39, h * 0.70)
       ..lineTo(cx, h * 0.81)
@@ -475,7 +468,6 @@ class _PortraitSilhouettePainter extends CustomPainter {
         ..color = const Color(0xFF475569).withValues(alpha: 0.55),
     );
 
-    // 2. Neck
     final neck = Path()
       ..moveTo(w * 0.405, h * 0.56)
       ..lineTo(w * 0.595, h * 0.56)
@@ -485,7 +477,6 @@ class _PortraitSilhouettePainter extends CustomPainter {
       ..close();
     canvas.drawPath(neck, silhouettePaint);
 
-    // 3. Subtle ear contours
     final leftEar = Rect.fromCenter(
       center: Offset(w * 0.305, h * 0.445),
       width: w * 0.068,
@@ -499,23 +490,18 @@ class _PortraitSilhouettePainter extends CustomPainter {
     canvas.drawOval(leftEar, silhouettePaint);
     canvas.drawOval(rightEar, silhouettePaint);
 
-    // 4. Structured male head & jawline silhouette with neat short hair crown
     final head = Path()
-      // Crown & subtle short side-swept hair contour
       ..moveTo(w * 0.312, h * 0.415)
       ..cubicTo(w * 0.295, h * 0.31, w * 0.318, h * 0.215, w * 0.382, h * 0.175)
       ..cubicTo(w * 0.44, h * 0.142, w * 0.555, h * 0.14, w * 0.622, h * 0.18)
       ..cubicTo(w * 0.684, h * 0.22, w * 0.705, h * 0.31, w * 0.688, h * 0.415)
-      // Right cheek & structured jawline to chin
       ..cubicTo(w * 0.682, h * 0.49, w * 0.655, h * 0.555, w * 0.585, h * 0.598)
       ..quadraticBezierTo(w * 0.535, h * 0.628, cx, h * 0.628)
-      // Left jawline & cheek back to temple
       ..quadraticBezierTo(w * 0.465, h * 0.628, w * 0.415, h * 0.598)
       ..cubicTo(w * 0.345, h * 0.555, w * 0.318, h * 0.49, w * 0.312, h * 0.415)
       ..close();
     canvas.drawPath(head, silhouettePaint);
 
-    // Subtle crisp inner frame hairline inside the white photo border
     canvas.drawRect(
       rect.deflate(0.4),
       Paint()

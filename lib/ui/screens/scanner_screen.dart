@@ -313,9 +313,7 @@ class _ScannerScreenState extends State<ScannerScreen>
         _triggerScanFeedback(success: true);
         final isLate = result.attendanceStatus == AttendanceStatus.late;
         setState(() {
-          _glowState = isLate
-              ? ScannerGlowState.late
-              : ScannerGlowState.scanned;
+          _glowState = ScannerGlowState.scanned;
           _statusLabel = isLate
               ? 'Scanned — Marked Late'
               : 'Scanned — Marked Present';
@@ -582,8 +580,11 @@ class _ScannerScreenState extends State<ScannerScreen>
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final dotColor = _glowState.resolve(tt);
+    final dotColor = switch (_glowState) {
+      ScannerGlowState.waiting => ScannerGlowState.waiting.color,
+      ScannerGlowState.scanned => tt.present,
+      ScannerGlowState.error => tt.absent,
+    };
 
     return Scaffold(
       body: SafeArea(
@@ -612,10 +613,9 @@ class _ScannerScreenState extends State<ScannerScreen>
                               widget.course.displayLabel,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
-                                fontFamily: AppTheme.displayFamily,
-                                fontSize: 18,
+                                fontSize: 16,
                                 fontWeight: FontWeight.w700,
-                                letterSpacing: -0.35,
+                                letterSpacing: -0.3,
                               ),
                             ),
                           ),
@@ -637,23 +637,6 @@ class _ScannerScreenState extends State<ScannerScreen>
                         ],
                       ),
                       const SizedBox(height: 8),
-                      if (_enrolledCount > 0) ...[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(3),
-                          child: LinearProgressIndicator(
-                            value: (_checkedInCount / _enrolledCount).clamp(
-                              0.0,
-                              1.0,
-                            ),
-                            minHeight: 4,
-                            backgroundColor: tt.surfaceElevated,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              tt.accent,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
                       SizedBox(
                         width: 246,
                         child: SlidingSelector(
@@ -715,89 +698,24 @@ class _ScannerScreenState extends State<ScannerScreen>
                       ),
                       const SizedBox(height: 20),
                       if (_lastStudent != null)
-                        Container(
-                          width: double.infinity,
-                          constraints: const BoxConstraints(maxWidth: 360),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 14,
-                          ),
-                          decoration: BoxDecoration(
-                            color: tt.surface,
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: tt.cardShadow(isDark: isDark),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 10,
-                                height: 10,
-                                decoration: BoxDecoration(
-                                  color: dotColor,
-                                  shape: BoxShape.circle,
-                                ),
+                        Column(
+                          children: [
+                            Text(
+                              _lastStudent!.fullName,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      _lastStudent!.fullName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontFamily: AppTheme.displayFamily,
-                                        fontSize: 16.5,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.3,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _lastStudentMeta ?? _lastStudent!.srCode,
-                                      style: TextStyle(
-                                        color: tt.textSecondary,
-                                        fontSize: 12.5,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _lastStudentMeta ?? _lastStudent!.srCode,
+                              style: TextStyle(
+                                color: tt.textSecondary,
+                                fontSize: 12.5,
                               ),
-                              const SizedBox(width: 10),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: dotColor.withValues(
-                                    alpha: isDark ? 0.20 : 0.14,
-                                  ),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  switch (_glowState) {
-                                    ScannerGlowState.scanned => 'PRESENT',
-                                    ScannerGlowState.late => 'LATE',
-                                    ScannerGlowState.error => 'CHECK ID',
-                                    ScannerGlowState.waiting => 'READY',
-                                  },
-                                  style: TextStyle(
-                                    fontFamily: AppTheme.displayFamily,
-                                    color: dotColor,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.4,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
+                          ],
                         )
                       else
                         Text(

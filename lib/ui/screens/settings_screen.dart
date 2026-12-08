@@ -11,7 +11,6 @@ import 'package:taptrack/services/auth/pin_lock_service.dart';
 import 'package:taptrack/services/sync/cloud_registration_sync_service.dart';
 import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
 import 'package:taptrack/ui/widgets/profile_avatar.dart';
-import 'package:taptrack/ui/widgets/sliding_selector.dart';
 
 /// Settings for appearance, registration sync, and local accounts.
 class SettingsScreen extends StatefulWidget {
@@ -57,8 +56,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  static const _themeModes = [ThemeMode.system, ThemeMode.dark, ThemeMode.light];
-
   bool _pickingPhoto = false;
   bool _checkingRegistrations = false;
   bool get _usesDeviceRegistration =>
@@ -165,157 +162,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final tileDivider = Divider(
-      height: 1,
-      thickness: 0.6,
-      indent: 56,
-      endIndent: 16,
-      color: tt.hairline,
-    );
-    final tiles = <Widget>[
-      if (widget.onRegisterId != null)
-        ListTile(
-          leading: const Icon(Icons.badge_rounded),
-          title: Text(
-            widget.student?.nfcUid == null ? 'Register ID' : 'Edit Profile',
-          ),
-          trailing: Icon(Icons.chevron_right_rounded, color: tt.textMuted),
-          onTap: widget.onRegisterId,
-        ),
-      if (widget.professor != null)
-        ListTile(
-          leading: const Icon(Icons.pin_rounded),
-          title: const Text('Change Professor PIN'),
-          subtitle: Text(
-            '4-digit local access PIN',
-            style: TextStyle(color: tt.textSecondary, fontSize: 12),
-          ),
-          trailing: Icon(Icons.chevron_right_rounded, color: tt.textMuted),
-          onTap: () => _changePin(context),
-        ),
-      if (widget.cloud != null)
-        ListTile(
-          leading: const Icon(Icons.cloud_outlined),
-          title: Text(
-            _canRequestProfessorAccess
-                ? 'Request professor access'
-                : 'Registration Sync',
-          ),
-          subtitle: Text(
-            switch (widget.syncResult) {
-              RegistrationSyncResult.synced =>
-                widget.registrationsReceived > 0
-                    ? '${widget.registrationsReceived} updates received'
-                    : 'Up to date',
-              RegistrationSyncResult.offline => 'Waiting for internet',
-              RegistrationSyncResult.awaitingApproval =>
-                'Waiting for this phone to be approved',
-              RegistrationSyncResult.accessRevoked => 'Access was revoked',
-              RegistrationSyncResult.retryLater => 'Sync will retry shortly',
-              RegistrationSyncResult.needsAttention =>
-                _usesDeviceRegistration
-                    ? 'Check the connection or registration details'
-                    : 'Check sync settings',
-              _ =>
-                _canRequestProfessorAccess
-                    ? 'One-time approval for this phone'
-                    : _usesDeviceRegistration
-                    ? 'Register your school ID to sync'
-                    : 'Set up sync',
-            },
-            style: TextStyle(color: tt.textSecondary, fontSize: 12),
-          ),
-          trailing: !_usesDeviceRegistration || _canRequestProfessorAccess
-              ? Icon(Icons.chevron_right_rounded, color: tt.textMuted)
-              : null,
-          onTap: _usesDeviceRegistration
-              ? (_canRequestProfessorAccess
-                    ? widget.onRequestProfessorAccess
-                    : null)
-              : () => _syncSettings(context),
-        ),
-      if (widget.professor != null &&
-          widget.cloud != null &&
-          widget.onCheckRegistrations != null &&
-          !_canRequestProfessorAccess &&
-          widget.syncResult != RegistrationSyncResult.unconfigured &&
-          widget.syncResult != null)
-        ListTile(
-          leading: const Icon(Icons.sync_rounded),
-          title: Text(
-            _checkingRegistrations
-                ? 'Checking registrations…'
-                : 'Check for registrations',
-          ),
-          onTap: _checkingRegistrations ? null : _checkRegistrations,
-        ),
-      ListTile(
-        leading: Icon(Icons.logout_rounded, color: tt.absent),
-        title: Text(
-          'Log Out',
-          style: TextStyle(color: tt.absent, fontWeight: FontWeight.w600),
-        ),
-        onTap: widget.onLogout,
-      ),
-    ];
-
     return SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 116),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 112),
         children: [
           Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 18),
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: tt.surface,
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: tt.cardShadow(isDark: isDark),
+              color: tt.surfaceElevated,
+              borderRadius: BorderRadius.circular(22),
             ),
             child: Row(
               children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    ProfileAvatar(
-                      name: widget.professor?.name ?? widget.student!.fullName,
-                      photo: widget.profilePhoto,
-                      size: 56,
-                    ),
-                    if (widget.onProfilePhotoChanged != null)
-                      Positioned(
-                        right: -5,
-                        bottom: -5,
-                        child: SizedBox(
-                          width: 28,
-                          height: 28,
-                          child: IconButton(
-                            tooltip: 'Upload profile photo',
-                            padding: EdgeInsets.zero,
-                            style: IconButton.styleFrom(
-                              backgroundColor: tt.primaryActionBg,
-                              foregroundColor: tt.primaryActionFg,
-                              side: BorderSide(color: tt.surface, width: 2),
-                            ),
-                            onPressed: _pickingPhoto ? null : _pickPhoto,
-                            icon: const Icon(
-                              Icons.add_a_photo_rounded,
-                              size: 13.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+                ProfileAvatar(
+                  name: widget.professor?.name ?? widget.student!.fullName,
+                  photo: widget.profilePhoto,
+                  size: 48,
                 ),
-                const SizedBox(width: 16),
+                if (widget.onProfilePhotoChanged != null)
+                  IconButton.filledTonal(
+                    tooltip: 'Upload profile photo',
+                    onPressed: _pickingPhoto ? null : _pickPhoto,
+                    icon: const Icon(Icons.add_a_photo_rounded, size: 20),
+                  ),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         widget.professor?.name ?? widget.student!.fullName,
-                        style: Theme.of(context).textTheme.titleLarge,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -331,38 +213,182 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 24),
-          Text('APPEARANCE', style: AppTheme.eyebrow(tt)),
-          const SizedBox(height: 10),
-          SlidingSelector(
-            labels: const ['System', 'Dark', 'Light'],
-            index: _themeModes.indexOf(widget.themeMode).clamp(0, 2),
-            height: 38,
-            onSelect: (index) => widget.onThemeModeChanged(_themeModes[index]),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Icon(Icons.palette_rounded, size: 17, color: tt.textSecondary),
+              const SizedBox(width: 8),
+              Text('Appearance', style: Theme.of(context).textTheme.titleSmall),
+            ],
           ),
-          const SizedBox(height: 24),
-          Text('SECURITY & MODE', style: AppTheme.eyebrow(tt)),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Container(
+            padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
-              color: tt.surface,
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: tt.cardShadow(isDark: isDark),
+              color: tt.surfaceElevated,
+              borderRadius: BorderRadius.circular(18),
             ),
+            child: Row(
+              children: [
+                _ThemeChip(
+                  label: 'System',
+                  selected: widget.themeMode == ThemeMode.system,
+                  onTap: () => widget.onThemeModeChanged(ThemeMode.system),
+                ),
+                _ThemeChip(
+                  label: 'Dark',
+                  selected: widget.themeMode == ThemeMode.dark,
+                  onTap: () => widget.onThemeModeChanged(ThemeMode.dark),
+                ),
+                _ThemeChip(
+                  label: 'Light',
+                  selected: widget.themeMode == ThemeMode.light,
+                  onTap: () => widget.onThemeModeChanged(ThemeMode.light),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Security & Mode',
+            style: TextStyle(
+              color: tt.textSecondary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Material(
+            color: tt.surfaceElevated,
+            borderRadius: BorderRadius.circular(20),
             clipBehavior: Clip.antiAlias,
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(
-                children: [
-                  for (var i = 0; i < tiles.length; i++) ...[
-                    if (i > 0) tileDivider,
-                    tiles[i],
-                  ],
-                ],
-              ),
+            child: Column(
+              children: [
+                if (widget.onRegisterId != null)
+                  ListTile(
+                    leading: const Icon(Icons.badge_rounded),
+                    title: Text(
+                      widget.student?.nfcUid == null
+                          ? 'Register ID'
+                          : 'Edit Profile',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: widget.onRegisterId,
+                  ),
+                if (widget.professor != null)
+                  ListTile(
+                    leading: const Icon(Icons.pin_rounded),
+                    title: const Text('Change Professor PIN'),
+                    subtitle: Text(
+                      '4-digit local access PIN',
+                      style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => _changePin(context),
+                  ),
+                if (widget.cloud != null)
+                  ListTile(
+                    leading: const Icon(Icons.cloud_outlined),
+                    title: Text(
+                      _canRequestProfessorAccess
+                          ? 'Request professor access'
+                          : 'Registration Sync',
+                    ),
+                    subtitle: Text(switch (widget.syncResult) {
+                      RegistrationSyncResult.synced =>
+                        widget.registrationsReceived > 0
+                            ? '${widget.registrationsReceived} updates received'
+                            : 'Up to date',
+                      RegistrationSyncResult.offline => 'Waiting for internet',
+                      RegistrationSyncResult.awaitingApproval =>
+                        'Waiting for this phone to be approved',
+                      RegistrationSyncResult.accessRevoked =>
+                        'Access was revoked',
+                      RegistrationSyncResult.retryLater =>
+                        'Sync will retry shortly',
+                      RegistrationSyncResult.needsAttention =>
+                        _usesDeviceRegistration
+                            ? 'Check the connection or registration details'
+                            : 'Check sync settings',
+                      _ =>
+                        _canRequestProfessorAccess
+                            ? 'One-time approval for this phone'
+                            : _usesDeviceRegistration
+                            ? 'Register your school ID to sync'
+                            : 'Set up sync',
+                    }),
+                    trailing:
+                        !_usesDeviceRegistration || _canRequestProfessorAccess
+                        ? const Icon(Icons.chevron_right_rounded)
+                        : null,
+                    onTap: _usesDeviceRegistration
+                        ? (_canRequestProfessorAccess
+                              ? widget.onRequestProfessorAccess
+                              : null)
+                        : () => _syncSettings(context),
+                  ),
+                if (widget.professor != null &&
+                    widget.cloud != null &&
+                    widget.onCheckRegistrations != null &&
+                    !_canRequestProfessorAccess &&
+                    widget.syncResult != RegistrationSyncResult.unconfigured &&
+                    widget.syncResult != null)
+                  ListTile(
+                    leading: const Icon(Icons.sync_rounded),
+                    title: Text(
+                      _checkingRegistrations
+                          ? 'Checking registrations…'
+                          : 'Check for registrations',
+                    ),
+                    onTap: _checkingRegistrations ? null : _checkRegistrations,
+                  ),
+                ListTile(
+                  leading: const Icon(Icons.logout_rounded),
+                  title: const Text('Log Out'),
+                  onTap: widget.onLogout,
+                ),
+              ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ThemeChip extends StatelessWidget {
+  const _ThemeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 38,
+          decoration: BoxDecoration(
+            color: selected ? tt.surfaceHighest : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: selected ? tt.textPrimary : tt.textSecondary,
+            ),
+          ),
+        ),
       ),
     );
   }

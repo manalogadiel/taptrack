@@ -156,7 +156,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('scanner_back_btn')), findsOneWidget);
-        expect(find.text('CS 3103 • Sec A'), findsOneWidget);
+        expect(find.text('CS 3103'), findsOneWidget);
         expect(find.text('0 / 1'), findsOneWidget);
         expect(find.byKey(const Key('scanner_status_dot')), findsOneWidget);
         expect(find.text('Waiting for ID tap...'), findsOneWidget);

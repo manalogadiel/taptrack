@@ -4,82 +4,44 @@ import 'package:flutter/material.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/data/models/models.dart';
 
-/// Calendar-style weekly timetable with a pinned left time gutter, comfortable
-/// scrollable day columns, course-coded tonal blocks, and a current-time line.
+/// Schediel's wall-clock timetable and overlapping event lanes for weekly classes.
 class ScheduleWeekGrid extends StatelessWidget {
   const ScheduleWeekGrid({
     super.key,
     required this.items,
     required this.today,
     required this.onSelect,
-    this.courseColors = const {},
-    this.now,
   });
 
   final List<ScheduleItem> items;
   final int today;
   final ValueChanged<ScheduleItem> onSelect;
-  final Map<String, FolderColorToken> courseColors;
-  final DateTime? now;
-
   static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const _hourHeight = 54.0;
-  static const _gutter = 46.0;
-  static const _headerHeight = 38.0;
-  static const _minColWidth = 88.0;
-
-  FolderColorToken _tokenFor(String courseId) {
-    final mapped = courseColors[courseId];
-    if (mapped != null) return mapped;
-    final tokens = FolderColorToken.values;
-    return tokens[courseId.hashCode.abs() % tokens.length];
-  }
-
-  String _hourLabel(int hour) {
-    final normalized = hour % 24;
-    if (normalized == 0) return '12 AM';
-    if (normalized < 12) return '$normalized AM';
-    if (normalized == 12) return '12 PM';
-    return '${normalized - 12} PM';
-  }
+  static const _hourHeight = 60.0;
+  static const _gutter = 42.0;
+  static const _headerHeight = 34.0;
+  static const _visibleDays = 3;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tt;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final days = List.generate(7, (i) => _segments(i + 1));
-    final events = days.expand((day) => day).toList();
-
-    final int first;
-    final int last;
-    if (events.isEmpty) {
-      first = 7;
-      last = 19;
-    } else {
-      final minStart = events.fold(24, (h, e) => math.min(h, e.start ~/ 60));
-      final maxEnd = events.fold(
-        0,
-        (h, e) => math.max(h, (e.end / 60).ceil()),
-      );
-      first = math.min(7, minStart).clamp(5, 7);
-      last = math.max(19, maxEnd).clamp(19, 23);
-    }
-
+    final events = days.expand((day) => day);
+    final first = events.fold(
+      8,
+      (hour, event) => math.min(hour, event.start ~/ 60),
+    );
+    final last = events.fold(
+      17,
+      (hour, event) => math.max(hour, (event.end / 60).ceil()),
+    );
     final gridHeight = (last - first) * _hourHeight + 16;
-    final current = now ?? DateTime.now();
-    final nowMinutes = current.hour * 60 + current.minute;
-    final showNowLine =
-        today >= 1 &&
-        today <= 7 &&
-        nowMinutes >= first * 60 &&
-        nowMinutes <= last * 60;
-    final nowTop = (nowMinutes / 60 - first) * _hourHeight;
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final availDaysWidth = math.max(0.0, constraints.maxWidth - _gutter);
-        final colWidth = math.max(_minColWidth, availDaysWidth / 7);
-        final totalDaysWidth = colWidth * 7;
+        final availDaysWidth = math.max(288.0, constraints.maxWidth - _gutter);
+        final column = availDaysWidth / _visibleDays;
+        final totalDaysWidth = column * 7;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -87,7 +49,6 @@ class ScheduleWeekGrid extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Pinned left time column
                 SizedBox(
                   width: _gutter,
                   child: Column(
@@ -104,12 +65,11 @@ class ScheduleWeekGrid extends StatelessWidget {
                                 left: 0,
                                 right: 6,
                                 child: Text(
-                                  _hourLabel(h),
+                                  '${h.toString().padLeft(2, '0')}:00',
                                   textAlign: TextAlign.right,
                                   style: TextStyle(
-                                    color: colors.textMuted,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w500,
+                                    color: colors.textSecondary,
+                                    fontSize: 11,
                                     fontFeatures: const [
                                       FontFeature.tabularFigures(),
                                     ],
@@ -122,7 +82,6 @@ class ScheduleWeekGrid extends StatelessWidget {
                     ],
                   ),
                 ),
-                // Horizontally scrollable 7-day timetable
                 Expanded(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -130,42 +89,21 @@ class ScheduleWeekGrid extends StatelessWidget {
                       width: totalDaysWidth,
                       child: Column(
                         children: [
-                          // Day headers
                           SizedBox(
                             height: _headerHeight,
                             child: Row(
                               children: [
                                 for (var i = 0; i < 7; i++)
                                   SizedBox(
-                                    width: colWidth,
+                                    width: column,
                                     child: Center(
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
+                                      child: Text(
+                                        _days[i],
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
                                           color: i + 1 == today
-                                              ? colors.accent
-                                              : Colors.transparent,
-                                          borderRadius: BorderRadius.circular(
-                                            12,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          _days[i],
-                                          style: TextStyle(
-                                            fontFamily: i + 1 == today
-                                                ? AppTheme.displayFamily
-                                                : AppTheme.fontFamily,
-                                            fontSize: 12.5,
-                                            fontWeight: i + 1 == today
-                                                ? FontWeight.w700
-                                                : FontWeight.w600,
-                                            color: i + 1 == today
-                                                ? Colors.white
-                                                : colors.textSecondary,
-                                          ),
+                                              ? colors.accentLight
+                                              : colors.textSecondary,
                                         ),
                                       ),
                                     ),
@@ -173,34 +111,19 @@ class ScheduleWeekGrid extends StatelessWidget {
                               ],
                             ),
                           ),
-                          // Grid body
                           SizedBox(
                             height: gridHeight,
                             child: Stack(
                               children: [
-                                // Subtle today column wash
-                                if (today >= 1 && today <= 7)
-                                  Positioned(
-                                    left: colWidth * (today - 1),
-                                    top: 0,
-                                    bottom: 0,
-                                    width: colWidth,
-                                    child: ColoredBox(
-                                      color: colors.accent.withValues(
-                                        alpha: isDark ? 0.06 : 0.05,
-                                      ),
-                                    ),
+                                Positioned(
+                                  left: column * (today - 1),
+                                  top: 0,
+                                  bottom: 0,
+                                  width: column,
+                                  child: ColoredBox(
+                                    color: colors.accent.withValues(alpha: .06),
                                   ),
-                                // Vertical day dividers
-                                for (var d = 0; d < 7; d++)
-                                  Positioned(
-                                    left: colWidth * d,
-                                    top: 0,
-                                    bottom: 0,
-                                    width: 0.6,
-                                    child: ColoredBox(color: colors.hairline),
-                                  ),
-                                // Horizontal hour lines
+                                ),
                                 for (var h = first; h <= last; h++)
                                   Positioned(
                                     top: (h - first) * _hourHeight,
@@ -208,50 +131,18 @@ class ScheduleWeekGrid extends StatelessWidget {
                                     right: 0,
                                     child: Divider(
                                       height: 1,
-                                      thickness: 0.6,
-                                      color: colors.hairline,
+                                      color: colors.surfaceHighest,
                                     ),
                                   ),
-                                // Class blocks
                                 for (var day = 0; day < days.length; day++)
                                   for (final event in days[day])
                                     _buildEventBlock(
-                                      context: context,
                                       colors: colors,
-                                      isDark: isDark,
                                       day: day,
-                                      colWidth: colWidth,
+                                      column: column,
                                       first: first,
                                       event: event,
                                     ),
-                                // Subtle current-time line across today
-                                if (showNowLine)
-                                  Positioned(
-                                    left: colWidth * (today - 1) - 3,
-                                    top: nowTop - 3,
-                                    width: colWidth + 3,
-                                    height: 7,
-                                    child: IgnorePointer(
-                                      child: Row(
-                                        children: [
-                                          Container(
-                                            width: 7,
-                                            height: 7,
-                                            decoration: BoxDecoration(
-                                              color: colors.accent,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                          Expanded(
-                                            child: Container(
-                                              height: 1.5,
-                                              color: colors.accent,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
                               ],
                             ),
                           ),
@@ -263,14 +154,9 @@ class ScheduleWeekGrid extends StatelessWidget {
               ],
             ),
             if (items.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 10, bottom: 4),
-                child: Center(
-                  child: Text(
-                    'No classes',
-                    style: TextStyle(color: colors.textMuted, fontSize: 12.5),
-                  ),
-                ),
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Center(child: Text('No classes')),
               ),
           ],
         );
@@ -279,99 +165,65 @@ class ScheduleWeekGrid extends StatelessWidget {
   }
 
   Widget _buildEventBlock({
-    required BuildContext context,
     required TapTrackColors colors,
-    required bool isDark,
     required int day,
-    required double colWidth,
+    required double column,
     required int first,
     required _WeekSegment event,
   }) {
-    final token = _tokenFor(event.item.courseId);
-    final fill = token.surfaceTint(isDark: isDark);
-    final accent = token.resolvedTint(isDark: isDark);
     final blockHeight = math.max(
       26.0,
       (event.end - event.start) / 60 * _hourHeight - 4,
     );
-    final laneWidth = colWidth / event.lanes;
-    final subtitleParts = <String>[
-      if ((event.item.courseSection ?? '').isNotEmpty)
-        event.item.courseSection!,
-      if (event.item.room.isNotEmpty) event.item.room,
-    ];
+    final room = event.item.room.trim();
 
     return Positioned(
-      left: colWidth * day + laneWidth * event.lane + 3,
-      width: math.max(24, laneWidth - 6),
+      left: column * day + (column / event.lanes) * event.lane + 3,
+      width: math.max(1, column / event.lanes - 6),
       top: (event.start / 60 - first) * _hourHeight + 2,
       height: blockHeight,
       child: Tooltip(
         message:
-            '${event.item.courseTitle ?? event.item.courseCode} • ${event.item.startTime}–${event.item.endTime}',
+            '${event.item.courseTitle ?? event.item.courseCode}  ${event.item.startTime}',
         child: Material(
-          color: fill,
-          borderRadius: BorderRadius.circular(10),
-          clipBehavior: Clip.antiAlias,
+          color: colors.surfaceHighest,
+          borderRadius: BorderRadius.circular(8),
+          clipBehavior: Clip.hardEdge,
           child: InkWell(
             onTap: () => onSelect(event.item),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(width: 3, color: accent),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 5, 5, 4),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          event.item.courseCode ?? 'Class',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontFamily: AppTheme.displayFamily,
-                            color: colors.textPrimary,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.2,
-                            height: 1.15,
-                          ),
-                        ),
-                        if (blockHeight >= 36 && subtitleParts.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            subtitleParts.first,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: colors.textSecondary,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w500,
-                              height: 1.15,
-                            ),
-                          ),
-                        ],
-                        if (blockHeight >= 50 && subtitleParts.length > 1) ...[
-                          const SizedBox(height: 1),
-                          Text(
-                            subtitleParts[1],
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: colors.textMuted,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w500,
-                              height: 1.15,
-                            ),
-                          ),
-                        ],
-                      ],
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 5),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    event.item.courseCode ?? 'Class',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.accentLight,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      height: 1.15,
                     ),
                   ),
-                ),
-              ],
+                  if (blockHeight >= 40 && room.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      room,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        height: 1.15,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),

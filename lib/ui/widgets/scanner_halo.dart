@@ -6,18 +6,10 @@ import 'package:taptrack/core/theme/app_theme.dart';
 enum ScannerGlowState {
   waiting(TapTrackColors.nfcBlue),
   scanned(Color(0xFF22C55E)),
-  late(Color(0xFFF59E0B)),
   error(Color(0xFFEF4444));
 
   const ScannerGlowState(this.color);
   final Color color;
-
-  Color resolve(TapTrackColors tt) => switch (this) {
-    ScannerGlowState.waiting => tt.nfc,
-    ScannerGlowState.scanned => tt.present,
-    ScannerGlowState.late => tt.late,
-    ScannerGlowState.error => tt.absent,
-  };
 }
 
 class ScannerHalo extends StatefulWidget {
@@ -63,8 +55,7 @@ class _ScannerHaloState extends State<ScannerHalo>
   @override
   Widget build(BuildContext context) {
     final reduced = MediaQuery.disableAnimationsOf(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final color = widget.state.resolve(context.tt);
+    final color = widget.state.color;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -89,7 +80,7 @@ class _ScannerHaloState extends State<ScannerHalo>
             borderRadius: BorderRadius.circular(widget.cornerRadius),
             boxShadow: [
               BoxShadow(
-                color: color.withValues(alpha: isDark ? .42 : .28),
+                color: color.withValues(alpha: .42),
                 blurRadius: 46,
                 spreadRadius: 6,
               ),

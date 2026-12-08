@@ -368,45 +368,35 @@ class _TapTrackAppState extends State<TapTrackApp> with WidgetsBindingObserver {
       }
     },
     child: Scaffold(
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: switch (_studentTab) {
-              NavTab.home => StudentDigitalIdScreen(
-                student: student,
-                profilePhoto: _profilePhoto,
-                onRegister: () => _registerCard(context, student),
-                onSchoolIdSignIn: () => _signInStudent(context, student),
-                onEditProfile: () =>
-                    _registerCard(context, student, editProfile: true),
-              ),
-              NavTab.schedule => StudentScheduleScreen(
-                schedule: _studentSchedules,
-                idRegistered: student.nfcUid != null,
-              ),
-              NavTab.settings => _settings(context),
-            },
-          ),
-          Positioned(
-            left: 16,
-            right: 16,
-            bottom: 14,
-            child: SafeArea(
-              top: false,
-              child: FloatingBottomNav(
-                activeTab: _studentTab,
-                studentMode: true,
-                onSelectTab: (tab) {
-                  setState(() => _studentTab = tab);
-                  if (tab == NavTab.schedule) {
-                    unawaited(_publishWidget());
-                    unawaited(_syncRegistrations());
-                  }
-                },
-              ),
-            ),
-          ),
-        ],
+      body: switch (_studentTab) {
+        NavTab.home => StudentDigitalIdScreen(
+          student: student,
+          profilePhoto: _profilePhoto,
+          onRegister: () => _registerCard(context, student),
+          onSchoolIdSignIn: () => _signInStudent(context, student),
+          onEditProfile: () =>
+              _registerCard(context, student, editProfile: true),
+        ),
+        NavTab.schedule => StudentScheduleScreen(
+          schedule: _studentSchedules,
+          idRegistered: student.nfcUid != null,
+        ),
+        NavTab.settings => _settings(context),
+      },
+      bottomNavigationBar: SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 12),
+        child: FloatingBottomNav(
+          activeTab: _studentTab,
+          studentMode: true,
+          onSelectTab: (tab) {
+            setState(() => _studentTab = tab);
+            if (tab == NavTab.schedule) {
+              unawaited(_publishWidget());
+              unawaited(_syncRegistrations());
+            }
+          },
+        ),
       ),
     ),
   );

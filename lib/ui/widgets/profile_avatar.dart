@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:taptrack/core/theme/app_theme.dart';
 
 /// Displays a user's circular profile photo, or a vibrant colored circle with
 /// their first letter when no profile picture is set.
@@ -89,7 +88,6 @@ class ProfileAvatar extends StatelessWidget {
         child: Text(
           letter,
           style: TextStyle(
-            fontFamily: AppTheme.displayFamily,
             color: Colors.white,
             fontSize: size * 0.42,
             fontWeight: FontWeight.w700,

@@ -59,12 +59,12 @@ class _SlidingSelectorState extends State<SlidingSelector>
     final colors = context.tt;
     return Material(
       color: colors.surface.withValues(alpha: .92),
-      borderRadius: BorderRadius.circular(28),
+      borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.all(3),
         child: SizedBox(
-          height: 48,
+          height: 34,
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth / widget.labels.length;
@@ -75,10 +75,10 @@ class _SlidingSelectorState extends State<SlidingSelector>
                     animation: _indicator,
                     child: Container(
                       width: width,
-                      height: 48,
+                      height: 34,
                       decoration: BoxDecoration(
                         color: widget.indicatorColor ?? colors.surfaceHighest,
-                        borderRadius: BorderRadius.circular(24),
+                        borderRadius: BorderRadius.circular(17),
                       ),
                     ),
                     builder: (context, child) => Transform.translate(
@@ -100,13 +100,15 @@ class _SlidingSelectorState extends State<SlidingSelector>
                             selected: widget.index == i,
                             button: true,
                             child: InkWell(
-                              borderRadius: BorderRadius.circular(24),
+                              borderRadius: BorderRadius.circular(17),
                               onTap: () => widget.onSelect(i),
                               child: Center(
                                 child: Text(
                                   widget.labels[i],
                                   style: Theme.of(context).textTheme.labelLarge
                                       ?.copyWith(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
                                         color: widget.index == i
                                             ? widget.selectedForeground ??
                                                   colors.textPrimary

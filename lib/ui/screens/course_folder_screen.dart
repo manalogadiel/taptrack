@@ -240,6 +240,12 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
           ),
           child: Row(
             children: [
+              Icon(
+                Icons.description_rounded,
+                size: 20,
+                color: s.isOpen ? tt.present : tt.textSecondary,
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

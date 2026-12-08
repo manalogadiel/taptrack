@@ -17,8 +17,10 @@ class ScheduleWeekGrid extends StatelessWidget {
   final int today;
   final ValueChanged<ScheduleItem> onSelect;
   static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const _hourHeight = 56.0;
-  static const _gutter = 38.0;
+  static const _hourHeight = 60.0;
+  static const _gutter = 42.0;
+  static const _headerHeight = 34.0;
+  static const _visibleDays = 3;
 
   @override
   Widget build(BuildContext context) {
@@ -33,128 +35,199 @@ class ScheduleWeekGrid extends StatelessWidget {
       17,
       (hour, event) => math.max(hour, (event.end / 60).ceil()),
     );
+    final gridHeight = (last - first) * _hourHeight + 16;
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = math.max(326.0, constraints.maxWidth);
-        final column = (width - _gutter) / 7;
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
-            width: width,
-            child: Column(
+        final availDaysWidth = math.max(288.0, constraints.maxWidth - _gutter);
+        final column = availDaysWidth / _visibleDays;
+        final totalDaysWidth = column * 7;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const SizedBox(width: _gutter),
-                    for (var i = 0; i < 7; i++)
-                      SizedBox(
-                        width: column,
-                        height: 32,
-                        child: Center(
-                          child: Text(
-                            _days[i],
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: i + 1 == today
-                                  ? colors.accentLight
-                                  : colors.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
                 SizedBox(
-                  height: (last - first) * _hourHeight + 16,
-                  child: Stack(
+                  width: _gutter,
+                  child: Column(
                     children: [
-                      Positioned(
-                        left: _gutter + column * (today - 1),
-                        top: 0,
-                        bottom: 0,
-                        width: column,
-                        child: ColoredBox(
-                          color: colors.accent.withValues(alpha: .06),
-                        ),
-                      ),
-                      for (var h = first; h <= last; h++)
-                        Positioned(
-                          top: (h - first) * _hourHeight,
-                          left: 0,
-                          right: 0,
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: _gutter,
+                      const SizedBox(height: _headerHeight),
+                      SizedBox(
+                        height: gridHeight,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            for (var h = first; h <= last; h++)
+                              Positioned(
+                                top: (h - first) * _hourHeight - 6,
+                                left: 0,
+                                right: 6,
                                 child: Text(
                                   '${h.toString().padLeft(2, '0')}:00',
+                                  textAlign: TextAlign.right,
                                   style: TextStyle(
                                     color: colors.textSecondary,
                                     fontSize: 11,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
                                 ),
                               ),
-                              Expanded(
-                                child: Divider(
-                                  height: 1,
-                                  color: colors.surfaceHighest,
-                                ),
-                              ),
-                            ],
-                          ),
+                          ],
                         ),
-                      for (var day = 0; day < days.length; day++)
-                        for (final event in days[day])
-                          Positioned(
-                            left:
-                                _gutter +
-                                column * day +
-                                (column / event.lanes) * event.lane +
-                                2,
-                            width: math.max(1, column / event.lanes - 4),
-                            top: (event.start / 60 - first) * _hourHeight + 2,
-                            height: math.max(
-                              20,
-                              (event.end - event.start) / 60 * _hourHeight - 4,
-                            ),
-                            child: Tooltip(
-                              message:
-                                  '${event.item.courseTitle ?? event.item.courseCode}  ${event.item.startTime}',
-                              child: Material(
-                                color: colors.surfaceHighest,
-                                borderRadius: BorderRadius.circular(6),
-                                clipBehavior: Clip.hardEdge,
-                                child: InkWell(
-                                  onTap: () => onSelect(event.item),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                      vertical: 2,
-                                    ),
-                                    child: Text(
-                                      event.item.courseCode ?? 'Class',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: colors.accentLight,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
+                      ),
                     ],
                   ),
                 ),
-                if (items.isEmpty) const Text('No classes'),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: totalDaysWidth,
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            height: _headerHeight,
+                            child: Row(
+                              children: [
+                                for (var i = 0; i < 7; i++)
+                                  SizedBox(
+                                    width: column,
+                                    child: Center(
+                                      child: Text(
+                                        _days[i],
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          color: i + 1 == today
+                                              ? colors.accentLight
+                                              : colors.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(
+                            height: gridHeight,
+                            child: Stack(
+                              children: [
+                                Positioned(
+                                  left: column * (today - 1),
+                                  top: 0,
+                                  bottom: 0,
+                                  width: column,
+                                  child: ColoredBox(
+                                    color: colors.accent.withValues(alpha: .06),
+                                  ),
+                                ),
+                                for (var h = first; h <= last; h++)
+                                  Positioned(
+                                    top: (h - first) * _hourHeight,
+                                    left: 0,
+                                    right: 0,
+                                    child: Divider(
+                                      height: 1,
+                                      color: colors.surfaceHighest,
+                                    ),
+                                  ),
+                                for (var day = 0; day < days.length; day++)
+                                  for (final event in days[day])
+                                    _buildEventBlock(
+                                      colors: colors,
+                                      day: day,
+                                      column: column,
+                                      first: first,
+                                      event: event,
+                                    ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
-          ),
+            if (items.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Center(child: Text('No classes')),
+              ),
+          ],
         );
       },
+    );
+  }
+
+  Widget _buildEventBlock({
+    required TapTrackColors colors,
+    required int day,
+    required double column,
+    required int first,
+    required _WeekSegment event,
+  }) {
+    final blockHeight = math.max(
+      26.0,
+      (event.end - event.start) / 60 * _hourHeight - 4,
+    );
+    final room = event.item.room.trim();
+
+    return Positioned(
+      left: column * day + (column / event.lanes) * event.lane + 3,
+      width: math.max(1, column / event.lanes - 6),
+      top: (event.start / 60 - first) * _hourHeight + 2,
+      height: blockHeight,
+      child: Tooltip(
+        message:
+            '${event.item.courseTitle ?? event.item.courseCode}  ${event.item.startTime}',
+        child: Material(
+          color: colors.surfaceHighest,
+          borderRadius: BorderRadius.circular(8),
+          clipBehavior: Clip.hardEdge,
+          child: InkWell(
+            onTap: () => onSelect(event.item),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 5),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    event.item.courseCode ?? 'Class',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.accentLight,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      height: 1.15,
+                    ),
+                  ),
+                  if (blockHeight >= 40 && room.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      room,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        height: 1.15,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 

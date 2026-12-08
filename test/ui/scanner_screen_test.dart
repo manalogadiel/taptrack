@@ -72,6 +72,7 @@ void main() {
       expect(find.text('BS Computer Science'), findsOneWidget);
       expect(find.text('00-00000'), findsOneWidget);
       expect(find.text('www.batstate-u.edu.ph'), findsOneWidget);
+      expect(find.byKey(const ValueKey('id_portrait_silhouette')), findsOneWidget);
     });
 
     testWidgets('classic scanner shows QR fallback when NFC is off', (
@@ -155,7 +156,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('scanner_back_btn')), findsOneWidget);
-        expect(find.text('CS 3103 • Sec A'), findsOneWidget);
+        expect(find.text('CS 3103'), findsOneWidget);
         expect(find.text('0 / 1'), findsOneWidget);
         expect(find.byKey(const Key('scanner_status_dot')), findsOneWidget);
         expect(find.text('Waiting for ID tap...'), findsOneWidget);

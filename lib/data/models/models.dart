@@ -119,7 +119,7 @@ class Course {
   final DateTime createdAt;
   final DateTime updatedAt;
 
-  String get displayLabel => '$code • $section';
+  String get displayLabel => code;
 }
 
 class ScheduleItem {

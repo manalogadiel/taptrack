@@ -187,39 +187,44 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           ),
           const SizedBox(height: 10),
           if (!_showWeek)
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: tt.surfaceElevated,
-                borderRadius: BorderRadius.circular(20),
-              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
                 children: List.generate(7, (idx) {
                   final day = idx + 1;
                   final selected = _selectedDay == day;
+                  final isWeekend = day >= 6;
                   return Expanded(
                     child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: () {
                         setState(() => _selectedDay = day);
                       },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: selected ? tt.accent : Colors.transparent,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          _dayLabels[idx],
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: selected
-                                ? FontWeight.w700
-                                : FontWeight.w500,
+                      child: Center(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
                             color: selected
-                                ? Theme.of(context).colorScheme.onPrimary
-                                : tt.textSecondary,
+                                ? TapTrackColors.nfcBlue
+                                : Colors.transparent,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            _dayLabels[idx],
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: selected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: selected
+                                  ? Colors.white
+                                  : isWeekend
+                                  ? tt.textMuted
+                                  : tt.textPrimary,
+                            ),
                           ),
                         ),
                       ),
@@ -270,7 +275,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             const SizedBox(height: 16),
             if (dayItems.length > 1) ...[
               Text(
-                'Later Slots',
+                'Other Classes',
                 style: TextStyle(
                   color: tt.textSecondary,
                   fontSize: 12,
@@ -338,8 +343,7 @@ class _NextClassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final header =
-        '${item.courseCode ?? 'Course'} • ${item.courseSection ?? ''}';
+    final header = item.courseCode ?? 'Course';
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -349,53 +353,74 @@ class _NextClassCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isDark
-              ? [const Color(0xFF1A253B), const Color(0xFF111521)]
-              : [const Color(0xFFEFF6FF), const Color(0xFFFFFFFF)],
+              ? const [Color(0xFF425C8F), Color(0xFF283A61), Color(0xFF1B2742)]
+              : const [Color(0xFFD6E4FF), Color(0xFFEAF1FF), Color(0xFFF8FAFF)],
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: tt.accent.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              'NEXT',
-              style: TextStyle(
-                color: tt.accentLight,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.6,
-              ),
+          Text(
+            'Next',
+            style: TextStyle(
+              color: isDark
+                  ? const Color(0xFFD3E1FF)
+                  : const Color(0xFF314D86),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Text(
             header,
             style: const TextStyle(
-              fontSize: 20,
+              fontSize: 22,
               fontWeight: FontWeight.w700,
-              letterSpacing: -0.4,
+              letterSpacing: -0.45,
             ),
           ),
           if (item.courseTitle != null) ...[
             const SizedBox(height: 2),
             Text(
               item.courseTitle!,
-              style: TextStyle(color: tt.textSecondary, fontSize: 13.5),
+              style: TextStyle(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.78)
+                    : tt.textSecondary,
+                fontSize: 13.5,
+              ),
             ),
           ],
           const SizedBox(height: 8),
-          Text(
-            '${item.startTime} - ${item.endTime}  •  ${item.room}',
-            style: TextStyle(
-              color: tt.textSecondary,
-              fontSize: 13,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+          Row(
+            children: [
+              Text(
+                '${item.startTime} - ${item.endTime}',
+                style: TextStyle(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.78)
+                      : tt.textSecondary,
+                  fontSize: 13,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              if (item.room.trim().isNotEmpty) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    item.room,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.78)
+                          : tt.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 18),
           GestureDetector(
@@ -459,12 +484,12 @@ class _ScheduleSlotTile extends StatelessWidget {
     final tt = context.tt;
     return Material(
       color: tt.surfaceElevated,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(999),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           child: Row(
             children: [
               Container(
@@ -478,7 +503,7 @@ class _ScheduleSlotTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${item.courseCode ?? ''} • ${item.courseSection ?? ''}',
+                      item.courseCode ?? 'Course',
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
@@ -486,8 +511,14 @@ class _ScheduleSlotTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${item.startTime} - ${item.endTime} • ${item.room}',
-                      style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                      item.room.trim().isEmpty
+                          ? '${item.startTime} - ${item.endTime}'
+                          : '${item.startTime} - ${item.endTime}   ${item.room}',
+                      style: TextStyle(
+                        color: tt.textSecondary,
+                        fontSize: 12,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ],
                 ),

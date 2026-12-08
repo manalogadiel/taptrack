@@ -71,12 +71,7 @@ class StudentScheduleScreen extends StatelessWidget {
                 for (final item in day.value)
                   Card(
                     child: ListTile(
-                      title: Text(
-                        [item.courseCode, item.courseSection]
-                            .whereType<String>()
-                            .where((part) => part.isNotEmpty)
-                            .join(' • '),
-                      ),
+                      title: Text(item.courseCode ?? 'Class'),
                       subtitle: Text(
                         [
                           if (item.courseTitle case final String title

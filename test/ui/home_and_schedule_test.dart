@@ -108,16 +108,21 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Course Folders'), findsNWidgets(2));
-        expect(find.text('CS 3103 • Sec A'), findsOneWidget);
-        expect(find.text('CS 3103  Sec A'), findsOneWidget);
-        expect(find.text('IT 2201 • Sec B'), findsOneWidget);
-        expect(find.text('IT 2201  Sec B'), findsOneWidget);
+        expect(find.text('CS 3103'), findsNWidgets(2));
+        expect(find.text('IT 2201'), findsNWidgets(2));
         expect(find.text('Add New'), findsOneWidget);
         expect(find.text("Today's Overview"), findsOneWidget);
-        expect(find.text('Present'), findsNWidgets(2));
-        expect(find.text('8:30 AM'), findsOneWidget);
+        expect(find.text('Now'), findsOneWidget);
+        expect(find.text('Start Scan'), findsOneWidget);
+        expect(find.text('Present'), findsOneWidget);
+        expect(find.textContaining('8:30 AM'), findsOneWidget);
         expect(find.text('1:30 PM'), findsOneWidget);
         expect(find.text('Offline Ready'), findsNothing);
+
+        await tester.tap(find.text('IT 2201').first);
+        await tester.pumpAndSettle();
+        expect(find.text('Up Next'), findsOneWidget);
+        expect(find.text('Start Scan'), findsOneWidget);
       },
     );
 
@@ -221,7 +226,7 @@ void main() {
         await tester.tap(find.byKey(const Key('schediel_import_submit')));
         await tester.pumpAndSettle();
 
-        expect(find.text('CS 3103 • Sec A'), findsWidgets);
+        expect(find.text('CS 3103'), findsWidgets);
 
         final startBtn = find.byKey(const Key('schedule_start_attendance_btn'));
         await tester.ensureVisible(startBtn);
@@ -273,7 +278,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('CS 3103 • Sec A'), findsOneWidget);
+        expect(find.text('CS 3103'), findsOneWidget);
         expect(find.byTooltip('Preview PDF'), findsOneWidget);
         expect(find.byTooltip('Share PDF'), findsOneWidget);
         await tester.tap(find.byTooltip('Preview PDF'));

@@ -78,7 +78,7 @@ void main() {
     await tester.tap(find.byTooltip('Schedule'));
     await tester.pumpAndSettle();
     expect(find.text('Monday'), findsOneWidget);
-    expect(find.text('CS 3103 • A'), findsOneWidget);
+    expect(find.text('CS 3103'), findsOneWidget);
     expect(find.textContaining('Lab 304'), findsOneWidget);
     expect(find.textContaining('QR refreshes'), findsNothing);
     await tester.tap(find.byTooltip('Digital ID'));

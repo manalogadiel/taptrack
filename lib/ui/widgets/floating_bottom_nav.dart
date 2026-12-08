@@ -23,9 +23,8 @@ class FloatingBottomNav extends StatelessWidget {
   static const _selectedInk = Color(0xFF181818);
   static const _slotWidth = 50.0;
   static const _slotHeight = 48.0;
-  static const _highlightWidth = 42.0;
-  static const _highlightHeight = 38.0;
-  static const _highlightRadius = BorderRadius.all(Radius.circular(12));
+  static const _highlightSize = 42.0;
+  static const _highlightRadius = BorderRadius.all(Radius.circular(21));
 
   @override
   Widget build(BuildContext context) {
@@ -55,14 +54,14 @@ class FloatingBottomNav extends StatelessWidget {
                         curve: Curves.easeOutCubic,
                         start:
                             activeTab.index * _slotWidth +
-                            (_slotWidth - _highlightWidth) / 2,
-                        top: (_slotHeight - _highlightHeight) / 2,
-                        width: _highlightWidth,
-                        height: _highlightHeight,
+                            (_slotWidth - _highlightSize) / 2,
+                        top: (_slotHeight - _highlightSize) / 2,
+                        width: _highlightSize,
+                        height: _highlightSize,
                         child: const DecoratedBox(
                           decoration: BoxDecoration(
                             color: _selectedFill,
-                            borderRadius: _highlightRadius,
+                            shape: BoxShape.circle,
                           ),
                         ),
                       ),

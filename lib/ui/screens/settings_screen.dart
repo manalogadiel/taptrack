@@ -166,7 +166,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final tileDivider = Divider(height: 1, indent: 56, color: tt.borderSubtle);
+    final tileDivider = Divider(
+      height: 1,
+      thickness: 0.6,
+      indent: 56,
+      endIndent: 16,
+      color: tt.hairline,
+    );
     final tiles = <Widget>[
       if (widget.onRegisterId != null)
         ListTile(
@@ -174,7 +180,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: Text(
             widget.student?.nfcUid == null ? 'Register ID' : 'Edit Profile',
           ),
-          trailing: const Icon(Icons.chevron_right_rounded),
+          trailing: Icon(Icons.chevron_right_rounded, color: tt.textMuted),
           onTap: widget.onRegisterId,
         ),
       if (widget.professor != null)
@@ -185,7 +191,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             '4-digit local access PIN',
             style: TextStyle(color: tt.textSecondary, fontSize: 12),
           ),
-          trailing: const Icon(Icons.chevron_right_rounded),
+          trailing: Icon(Icons.chevron_right_rounded, color: tt.textMuted),
           onTap: () => _changePin(context),
         ),
       if (widget.cloud != null)
@@ -221,7 +227,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             style: TextStyle(color: tt.textSecondary, fontSize: 12),
           ),
           trailing: !_usesDeviceRegistration || _canRequestProfessorAccess
-              ? const Icon(Icons.chevron_right_rounded)
+              ? Icon(Icons.chevron_right_rounded, color: tt.textMuted)
               : null,
           onTap: _usesDeviceRegistration
               ? (_canRequestProfessorAccess
@@ -246,23 +252,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ListTile(
         leading: Icon(Icons.logout_rounded, color: tt.absent),
-        title: Text('Log Out', style: TextStyle(color: tt.absent)),
+        title: Text(
+          'Log Out',
+          style: TextStyle(color: tt.absent, fontWeight: FontWeight.w600),
+        ),
         onTap: widget.onLogout,
       ),
     ];
 
     return SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 112),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 116),
         children: [
           Text('Settings', style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 18),
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              color: isDark ? tt.surfaceElevated : tt.surface,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: tt.borderSubtle),
+              color: tt.surface,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: tt.cardShadow(isDark: isDark),
             ),
             child: Row(
               children: [
@@ -272,12 +281,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ProfileAvatar(
                       name: widget.professor?.name ?? widget.student!.fullName,
                       photo: widget.profilePhoto,
-                      size: 54,
+                      size: 56,
                     ),
                     if (widget.onProfilePhotoChanged != null)
                       Positioned(
-                        right: -6,
-                        bottom: -6,
+                        right: -5,
+                        bottom: -5,
                         child: SizedBox(
                           width: 28,
                           height: 28,
@@ -287,15 +296,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             style: IconButton.styleFrom(
                               backgroundColor: tt.primaryActionBg,
                               foregroundColor: tt.primaryActionFg,
-                              side: BorderSide(
-                                color: isDark ? tt.surfaceElevated : tt.surface,
-                                width: 2,
-                              ),
+                              side: BorderSide(color: tt.surface, width: 2),
                             ),
                             onPressed: _pickingPhoto ? null : _pickPhoto,
                             icon: const Icon(
                               Icons.add_a_photo_rounded,
-                              size: 14,
+                              size: 13.5,
                             ),
                           ),
                         ),
@@ -309,11 +315,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       Text(
                         widget.professor?.name ?? widget.student!.fullName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 16.5,
-                          letterSpacing: -0.25,
-                        ),
+                        style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -329,14 +331,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 22),
-          Row(
-            children: [
-              Icon(Icons.palette_rounded, size: 16, color: tt.textSecondary),
-              const SizedBox(width: 8),
-              Text('Appearance', style: Theme.of(context).textTheme.titleSmall),
-            ],
-          ),
+          const SizedBox(height: 24),
+          Text('APPEARANCE', style: AppTheme.eyebrow(tt)),
           const SizedBox(height: 10),
           SlidingSelector(
             labels: const ['System', 'Dark', 'Light'],
@@ -344,26 +340,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
             height: 38,
             onSelect: (index) => widget.onThemeModeChanged(_themeModes[index]),
           ),
-          const SizedBox(height: 22),
-          Text(
-            'Security & Mode',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
+          const SizedBox(height: 24),
+          Text('SECURITY & MODE', style: AppTheme.eyebrow(tt)),
           const SizedBox(height: 10),
-          Material(
-            color: isDark ? tt.surfaceElevated : tt.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(color: tt.borderSubtle),
+          Container(
+            decoration: BoxDecoration(
+              color: tt.surface,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: tt.cardShadow(isDark: isDark),
             ),
             clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                for (var i = 0; i < tiles.length; i++) ...[
-                  if (i > 0) tileDivider,
-                  tiles[i],
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                children: [
+                  for (var i = 0; i < tiles.length; i++) ...[
+                    if (i > 0) tileDivider,
+                    tiles[i],
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ],

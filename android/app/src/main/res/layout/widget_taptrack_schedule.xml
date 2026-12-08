@@ -6,14 +6,14 @@
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
         android:layout_weight="1" android:orientation="vertical">
         <TextView android:id="@+id/widget_status" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:textColor="#FF6B74"
+            android:layout_height="wrap_content" android:textColor="#60A5FA"
             android:textSize="12sp" android:fontFamily="sans-serif-medium" />
         <TextView android:id="@+id/widget_title" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:textColor="#F5F6F8"
-            android:textSize="19sp" android:textStyle="bold" android:maxLines="1"
-            android:ellipsize="end" />
+            android:layout_height="wrap_content" android:textColor="#F7F3EF"
+            android:textSize="19sp" android:textStyle="bold"
+            android:maxLines="1" android:ellipsize="end" />
         <TextView android:id="@+id/widget_details" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:textColor="#A1A6B3"
+            android:layout_height="wrap_content" android:textColor="#B5B0AA"
             android:textSize="12sp" android:maxLines="2" android:ellipsize="end" />
     </LinearLayout>
     <ImageView android:id="@+id/widget_scan" android:layout_width="48dp"

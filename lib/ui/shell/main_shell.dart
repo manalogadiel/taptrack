@@ -5,6 +5,7 @@ import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
 import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
 import 'package:taptrack/ui/widgets/floating_bottom_nav.dart';
+import 'package:taptrack/ui/widgets/sculpted_folder.dart';
 
 /// Callback type for shell-level scanner launch.
 typedef CourseScannerLauncher = Future<void> Function(Course? course);
@@ -91,36 +92,91 @@ class _MainShellState extends State<MainShell> {
             children: [
               Text(
                 'Start Attendance For',
-                style: Theme.of(ctx).textTheme.titleMedium,
+                style: Theme.of(ctx).textTheme.titleLarge,
               ),
-              const SizedBox(height: 12),
-              for (final c in courses)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      side: BorderSide(color: tt.borderSubtle),
-                    ),
-                    tileColor: tt.surfaceElevated,
-                    leading: CircleAvatar(
-                      radius: 6,
-                      backgroundColor: c.colorToken.resolvedTint(
-                        isDark: isDark,
-                      ),
-                    ),
-                    title: Text(
-                      c.displayLabel,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(
-                      c.title,
-                      style: TextStyle(color: tt.textSecondary, fontSize: 12),
-                    ),
-                    trailing: Icon(Icons.play_arrow_rounded, color: tt.nfc),
-                    onTap: () => Navigator.of(ctx).pop(c),
+              const SizedBox(height: 14),
+              Container(
+                decoration: BoxDecoration(
+                  color: tt.surfaceElevated,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (int i = 0; i < courses.length; i++) ...[
+                        if (i > 0)
+                          Divider(
+                            height: 0.6,
+                            thickness: 0.6,
+                            indent: 66,
+                            endIndent: 18,
+                            color: tt.hairline,
+                          ),
+                        InkWell(
+                          onTap: () => Navigator.of(ctx).pop(courses[i]),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
+                            child: Row(
+                              children: [
+                                DarkIconMedallion(
+                                  icon: Icons.folder_rounded,
+                                  size: 38,
+                                  iconSize: 18,
+                                  backgroundColor: isDark
+                                      ? tt.canvas
+                                      : tt.surface,
+                                  iconColor: courses[i].colorToken.resolvedTint(
+                                    isDark: isDark,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        courses[i].displayLabel,
+                                        style: TextStyle(
+                                          fontFamily: AppTheme.displayFamily,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 15.5,
+                                          color: tt.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        courses[i].title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: tt.textSecondary,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.north_east_rounded,
+                                  color: tt.textSecondary,
+                                  size: 18,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
+              ),
             ],
           ),
         ),

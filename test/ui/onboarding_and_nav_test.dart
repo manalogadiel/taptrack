@@ -11,6 +11,7 @@ import 'package:taptrack/ui/screens/onboarding_screen.dart';
 import 'package:taptrack/ui/screens/student_digital_id_screen.dart';
 import 'package:taptrack/ui/widgets/floating_bottom_nav.dart';
 import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
+import 'package:taptrack/ui/widgets/taptrack_logo.dart';
 
 void main() {
   setUpAll(() {
@@ -207,7 +208,7 @@ void main() {
         expect(
           find.descendant(
             of: scan,
-            matching: find.byIcon(Icons.contactless_rounded),
+            matching: find.byType(TapTrackLogo),
           ),
           findsOneWidget,
         );

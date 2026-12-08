@@ -156,9 +156,12 @@ class _PvcIdCard3DState extends State<PvcIdCard3D> {
                               height: 110,
                               padding: const EdgeInsets.all(2),
                               color: Colors.white,
-                              child: Image.asset(
-                                'assets/images/student_id_portrait.jpg',
-                                fit: BoxFit.cover,
+                              child: const ClipRect(
+                                child: CustomPaint(
+                                  key: ValueKey('id_portrait_silhouette'),
+                                  painter: _PortraitSilhouettePainter(),
+                                  child: SizedBox.expand(),
+                                ),
                               ),
                             ),
                           ),
@@ -401,4 +404,127 @@ class _PvcFinishOverlayPainter extends CustomPainter {
   @override
   bool shouldRepaint(_PvcFinishOverlayPainter oldDelegate) =>
       oldDelegate.tilt != tilt;
+}
+
+/// Crisp vector studio-portrait silhouette of a male student for the ID card
+/// placeholder photo frame.
+class _PortraitSilhouettePainter extends CustomPainter {
+  const _PortraitSilhouettePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final cx = w * 0.5;
+    final rect = Offset.zero & size;
+
+    // Clean studio ID backdrop gradient
+    final bgPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFFEDF2F8), Color(0xFFD5DFEB)],
+      ).createShader(rect);
+    canvas.drawRect(rect, bgPaint);
+
+    // Subtle studio backlight halo behind the head
+    final studioGlow = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(0, -0.18),
+        radius: 0.72,
+        colors: [
+          Colors.white.withValues(alpha: 0.65),
+          Colors.white.withValues(alpha: 0.0),
+        ],
+      ).createShader(rect);
+    canvas.drawRect(rect, studioGlow);
+
+    // Unified dark slate silhouette paint with gentle vertical depth
+    final silhouettePaint = Paint()
+      ..isAntiAlias = true
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFF334155), Color(0xFF1E293B)],
+      ).createShader(rect);
+
+    // 1. Shoulders & collared torso
+    final torso = Path()
+      ..moveTo(w * 0.04, h * 1.03)
+      ..cubicTo(w * 0.06, h * 0.84, w * 0.14, h * 0.77, w * 0.28, h * 0.74)
+      ..quadraticBezierTo(w * 0.36, h * 0.72, w * 0.39, h * 0.68)
+      ..lineTo(w * 0.61, h * 0.68)
+      ..quadraticBezierTo(w * 0.64, h * 0.72, w * 0.72, h * 0.74)
+      ..cubicTo(w * 0.86, h * 0.77, w * 0.94, h * 0.84, w * 0.96, h * 1.03)
+      ..close();
+    canvas.drawPath(torso, silhouettePaint);
+
+    // Subtle collared shirt V-neckline detail for an official ID look
+    final collar = Path()
+      ..moveTo(w * 0.39, h * 0.70)
+      ..lineTo(cx, h * 0.81)
+      ..lineTo(w * 0.61, h * 0.70)
+      ..lineTo(w * 0.57, h * 0.68)
+      ..lineTo(cx, h * 0.77)
+      ..lineTo(w * 0.43, h * 0.68)
+      ..close();
+    canvas.drawPath(
+      collar,
+      Paint()
+        ..isAntiAlias = true
+        ..color = const Color(0xFF475569).withValues(alpha: 0.55),
+    );
+
+    // 2. Neck
+    final neck = Path()
+      ..moveTo(w * 0.405, h * 0.56)
+      ..lineTo(w * 0.595, h * 0.56)
+      ..quadraticBezierTo(w * 0.60, h * 0.66, w * 0.625, h * 0.71)
+      ..quadraticBezierTo(cx, h * 0.755, w * 0.375, h * 0.71)
+      ..quadraticBezierTo(w * 0.40, h * 0.66, w * 0.405, h * 0.56)
+      ..close();
+    canvas.drawPath(neck, silhouettePaint);
+
+    // 3. Subtle ear contours
+    final leftEar = Rect.fromCenter(
+      center: Offset(w * 0.305, h * 0.445),
+      width: w * 0.068,
+      height: h * 0.115,
+    );
+    final rightEar = Rect.fromCenter(
+      center: Offset(w * 0.695, h * 0.445),
+      width: w * 0.068,
+      height: h * 0.115,
+    );
+    canvas.drawOval(leftEar, silhouettePaint);
+    canvas.drawOval(rightEar, silhouettePaint);
+
+    // 4. Structured male head & jawline silhouette with neat short hair crown
+    final head = Path()
+      // Crown & subtle short side-swept hair contour
+      ..moveTo(w * 0.312, h * 0.415)
+      ..cubicTo(w * 0.295, h * 0.31, w * 0.318, h * 0.215, w * 0.382, h * 0.175)
+      ..cubicTo(w * 0.44, h * 0.142, w * 0.555, h * 0.14, w * 0.622, h * 0.18)
+      ..cubicTo(w * 0.684, h * 0.22, w * 0.705, h * 0.31, w * 0.688, h * 0.415)
+      // Right cheek & structured jawline to chin
+      ..cubicTo(w * 0.682, h * 0.49, w * 0.655, h * 0.555, w * 0.585, h * 0.598)
+      ..quadraticBezierTo(w * 0.535, h * 0.628, cx, h * 0.628)
+      // Left jawline & cheek back to temple
+      ..quadraticBezierTo(w * 0.465, h * 0.628, w * 0.415, h * 0.598)
+      ..cubicTo(w * 0.345, h * 0.555, w * 0.318, h * 0.49, w * 0.312, h * 0.415)
+      ..close();
+    canvas.drawPath(head, silhouettePaint);
+
+    // Subtle crisp inner frame hairline inside the white photo border
+    canvas.drawRect(
+      rect.deflate(0.4),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8
+        ..color = const Color(0xFFBCC8D6),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

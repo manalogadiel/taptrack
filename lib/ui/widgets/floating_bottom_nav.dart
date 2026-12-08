@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
+import 'package:taptrack/ui/widgets/taptrack_logo.dart';
 
 enum NavTab { home, schedule, settings }
 
@@ -21,9 +22,8 @@ class FloatingBottomNav extends StatelessWidget {
 
   static const _slotWidth = 50.0;
   static const _slotHeight = 48.0;
-  static const _highlightWidth = 42.0;
-  static const _highlightHeight = 38.0;
-  static const _highlightRadius = BorderRadius.all(Radius.circular(14));
+  static const _highlightSize = 42.0;
+  static const _highlightRadius = BorderRadius.all(Radius.circular(21));
 
   @override
   Widget build(BuildContext context) {
@@ -40,27 +40,23 @@ class FloatingBottomNav extends StatelessWidget {
         children: [
           DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(27),
+              borderRadius: BorderRadius.circular(28),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.08),
-                  blurRadius: 20,
+                  color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
+                  blurRadius: 22,
                   offset: const Offset(0, 8),
                 ),
               ],
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(27),
+              borderRadius: BorderRadius.circular(28),
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.dockSurface,
-                    borderRadius: BorderRadius.circular(27),
-                    border: Border.all(color: colors.borderSubtle),
-                  ),
+                child: ColoredBox(
+                  color: colors.dockSurface,
                   child: Padding(
-                    padding: const EdgeInsets.all(3),
+                    padding: const EdgeInsets.all(4),
                     child: Stack(
                       alignment: Alignment.center,
                       children: [
@@ -69,14 +65,14 @@ class FloatingBottomNav extends StatelessWidget {
                           curve: Curves.easeOutCubic,
                           start:
                               activeTab.index * _slotWidth +
-                              (_slotWidth - _highlightWidth) / 2,
-                          top: (_slotHeight - _highlightHeight) / 2,
-                          width: _highlightWidth,
-                          height: _highlightHeight,
+                              (_slotWidth - _highlightSize) / 2,
+                          top: (_slotHeight - _highlightSize) / 2,
+                          width: _highlightSize,
+                          height: _highlightSize,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               color: colors.primaryActionBg,
-                              borderRadius: _highlightRadius,
+                              shape: BoxShape.circle,
                             ),
                           ),
                         ),
@@ -105,26 +101,36 @@ class FloatingBottomNav extends StatelessWidget {
             const SizedBox(width: 10),
             DecoratedBox(
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
+                borderRadius: BorderRadius.circular(28),
                 boxShadow: [
                   BoxShadow(
-                    color: colors.nfc.withValues(alpha: isDark ? 0.42 : 0.30),
+                    color: colors.nfc.withValues(alpha: isDark ? 0.36 : 0.26),
                     blurRadius: 16,
                     offset: const Offset(0, 6),
                   ),
                 ],
               ),
-              child: SizedBox.square(
-                dimension: 54,
-                child: IconButton.filled(
+              child: SizedBox(
+                height: 54,
+                child: FilledButton.icon(
                   key: const Key('nav_scan_btn'),
-                  tooltip: 'Start NFC Attendance Scan',
                   onPressed: onScanTap,
-                  style: IconButton.styleFrom(
+                  style: FilledButton.styleFrom(
                     backgroundColor: colors.nfc,
                     foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(27),
+                    ),
+                    textStyle: const TextStyle(
+                      fontFamily: AppTheme.displayFamily,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                    ),
                   ),
-                  icon: const Icon(Icons.contactless_rounded, size: 28),
+                  icon: const TapTrackLogo(color: Colors.white, size: 22),
+                  label: const Text('Scan'),
                 ),
               ),
             ),

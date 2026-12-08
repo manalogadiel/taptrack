@@ -114,10 +114,86 @@ void main() {
         expect(find.text('IT 2201  Sec B'), findsOneWidget);
         expect(find.text('Add New'), findsOneWidget);
         expect(find.text("Today's Overview"), findsOneWidget);
-        expect(find.text('Present'), findsNWidgets(2));
+        // Active 8:30 AM class is focused with NOW, Start Scan & live counts.
+        expect(find.text('NOW'), findsOneWidget);
+        expect(find.text('Start Scan'), findsOneWidget);
+        expect(find.text('Present'), findsOneWidget);
         expect(find.text('8:30 AM'), findsOneWidget);
         expect(find.text('1:30 PM'), findsOneWidget);
         expect(find.text('Offline Ready'), findsNothing);
+
+        // Tapping the upcoming compact card expands it with UP NEXT & Start Scan.
+        await tester.tap(find.text('IT 2201  Sec B'));
+        await tester.pumpAndSettle();
+        expect(find.text('UP NEXT'), findsOneWidget);
+        expect(find.text('Start Scan'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'HomeScreen does not highlight NOW after the last class has ended',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2200);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(tester.view.reset);
+
+        final evening = DateTime(2026, 11, 18, 19, 30); // 7:30 PM
+        final c1 = await repo.createCourse(
+          professorId: prof.id,
+          code: 'CS 3103',
+          section: 'Sec A',
+          title: 'Operating Systems',
+        );
+        final c2 = await repo.createCourse(
+          professorId: prof.id,
+          code: 'IT 2201',
+          section: 'Sec B',
+          title: 'Networking',
+        );
+        await repo.addSchedule(
+          courseId: c1.id,
+          dayOfWeek: evening.weekday,
+          startTime: '08:30',
+          endTime: '10:00',
+          room: 'Lab 304',
+        );
+        await repo.addSchedule(
+          courseId: c2.id,
+          dayOfWeek: evening.weekday,
+          startTime: '17:00',
+          endTime: '19:00',
+          room: 'Rm 202',
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: HomeScreen(
+                repository: repo,
+                professor: prof,
+                onCoursesChanged: () {},
+                onStartAttendance: (_) async {},
+                todayClock: () => evening,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('NOW'), findsNothing);
+        expect(find.text('UP NEXT'), findsNothing);
+        expect(find.text('Start Scan'), findsNothing);
+        expect(find.text('CS 3103  Sec A'), findsOneWidget);
+        expect(find.text('IT 2201  Sec B'), findsOneWidget);
+
+        // Tapping a finished class reveals ENDED + Present/Late/Absent details.
+        await tester.tap(find.text('IT 2201  Sec B'));
+        await tester.pumpAndSettle();
+        expect(find.text('ENDED'), findsOneWidget);
+        expect(find.text('NOW'), findsNothing);
+        expect(find.text('Present'), findsOneWidget);
+        expect(find.text('Start Scan'), findsNothing);
       },
     );
 

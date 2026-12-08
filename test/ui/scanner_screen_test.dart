@@ -72,6 +72,7 @@ void main() {
       expect(find.text('BS Computer Science'), findsOneWidget);
       expect(find.text('00-00000'), findsOneWidget);
       expect(find.text('www.batstate-u.edu.ph'), findsOneWidget);
+      expect(find.byKey(const ValueKey('id_portrait_silhouette')), findsOneWidget);
     });
 
     testWidgets('classic scanner shows QR fallback when NFC is off', (

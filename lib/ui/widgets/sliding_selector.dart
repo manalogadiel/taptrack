@@ -10,7 +10,7 @@ class SlidingSelector extends StatefulWidget {
     required this.onSelect,
     this.indicatorColor,
     this.selectedForeground,
-    this.height = 42,
+    this.height = 40,
   });
 
   final List<String> labels;
@@ -71,7 +71,6 @@ class _SlidingSelectorState extends State<SlidingSelector>
       decoration: BoxDecoration(
         color: colors.surfaceElevated,
         borderRadius: BorderRadius.circular(outerRadius),
-        border: Border.all(color: colors.borderSubtle),
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -97,11 +96,11 @@ class _SlidingSelectorState extends State<SlidingSelector>
                           borderRadius: BorderRadius.circular(innerRadius),
                           boxShadow: isDark
                               ? null
-                              : [
+                              : const [
                                   BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.06),
+                                    color: Color(0x14181614),
                                     blurRadius: 6,
-                                    offset: const Offset(0, 2),
+                                    offset: Offset(0, 2),
                                   ),
                                 ],
                         ),
@@ -136,8 +135,11 @@ class _SlidingSelectorState extends State<SlidingSelector>
                                         .textTheme
                                         .labelLarge
                                         ?.copyWith(
+                                          fontFamily: widget.index == i
+                                              ? AppTheme.displayFamily
+                                              : AppTheme.fontFamily,
                                           fontWeight: widget.index == i
-                                              ? FontWeight.w600
+                                              ? FontWeight.w700
                                               : FontWeight.w500,
                                           color: widget.index == i
                                               ? activeFg

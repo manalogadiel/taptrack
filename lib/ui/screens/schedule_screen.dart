@@ -4,9 +4,12 @@ import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/schedule/schediel_import_parser.dart';
 import 'package:taptrack/ui/widgets/schedule_week_grid.dart';
+import 'package:taptrack/ui/widgets/sculpted_folder.dart';
 import 'package:taptrack/ui/widgets/sliding_selector.dart';
+import 'package:taptrack/ui/widgets/taptrack_logo.dart';
 
-/// Weekly timetable view ("Mini-Schediel") with offline Schediel import.
+/// Weekly timetable view ("Mini-Schediel") with dashed-ring day selector
+/// and a vibrant featured Next Class card.
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({
     super.key,
@@ -124,19 +127,70 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }
   }
 
+  int? _parseMinutes(String raw) {
+    final trimmed = raw.trim();
+    final m24 = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(trimmed);
+    if (m24 != null) {
+      final h = int.parse(m24[1]!);
+      final min = int.parse(m24[2]!);
+      return (h < 24 && min < 60) ? h * 60 + min : null;
+    }
+    final m12 = RegExp(
+      r'^(\d{1,2}):(\d{2})\s*([AaPp][Mm])$',
+    ).firstMatch(trimmed);
+    if (m12 != null) {
+      var h = int.parse(m12[1]!);
+      final min = int.parse(m12[2]!);
+      if (h < 1 || h > 12 || min >= 60) return null;
+      final isPm = m12[3]!.toUpperCase() == 'PM';
+      h = (h % 12) + (isPm ? 12 : 0);
+      return h * 60 + min;
+    }
+    return null;
+  }
+
+  ({int index, String? badge}) _pickFeatured(
+    List<ScheduleItem> items,
+    DateTime now,
+  ) {
+    if (items.isEmpty) return (index: 0, badge: null);
+    if (_selectedDay != now.weekday) return (index: 0, badge: null);
+    final nowMins = now.hour * 60 + now.minute;
+    for (var i = 0; i < items.length; i++) {
+      final start = _parseMinutes(items[i].startTime);
+      final end = _parseMinutes(items[i].endTime);
+      if (start == null || end == null || end <= start) continue;
+      if (nowMins >= start && nowMins < end) {
+        return (index: i, badge: 'NOW');
+      }
+      if (start > nowMins) {
+        return (index: i, badge: 'UP NEXT');
+      }
+    }
+    return (index: 0, badge: null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final now = (widget.clock ?? DateTime.now)();
     final dayItems = _dayItems;
     final courseById = {for (final c in _courses) c.id: c};
     final scheduledDays = _weekItems.map((e) => e.dayOfWeek).toSet();
+    final featured = _pickFeatured(dayItems, now);
+    final featuredItem = dayItems.isEmpty ? null : dayItems[featured.index];
+    final otherItems = [
+      for (var i = 0; i < dayItems.length; i++)
+        if (i != featured.index) dayItems[i],
+    ];
 
     return SafeArea(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 112),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 116),
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Column(
@@ -149,33 +203,38 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     const SizedBox(height: 2),
                     Text(
                       _showWeek
-                          ? 'Weekly Schedule'
+                          ? 'Weekly timetable'
                           : _dayFullNames[_selectedDay - 1],
-                      style: TextStyle(color: tt.textSecondary, fontSize: 13),
+                      style: TextStyle(
+                        color: tt.textSecondary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),
               ),
-              _HeaderActionChip(
+              _HeaderActionButton(
                 key: const Key('schediel_import_btn'),
                 label: '+ Import',
                 onTap: _openImportSheet,
               ),
               const SizedBox(width: 8),
-              _HeaderActionChip(
+              _HeaderActionButton(
                 key: const Key('add_schedule_btn'),
                 label: '+ Add',
                 onTap: _openManualAddSheet,
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           Center(
             child: SizedBox(
-              width: 228,
+              width: 224,
               child: SlidingSelector(
                 labels: const ['Today', 'Week'],
                 index: _showWeek ? 1 : 0,
+                height: 38,
                 onSelect: (index) => setState(() {
                   _showWeek = index == 1;
                   if (!_showWeek) {
@@ -185,130 +244,157 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           if (!_showWeek)
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: isDark ? tt.surfaceElevated : tt.surface,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: tt.borderSubtle),
-              ),
-              child: Row(
-                children: List.generate(7, (idx) {
-                  final day = idx + 1;
-                  final selected = _selectedDay == day;
-                  final hasClass = scheduledDays.contains(day);
-                  return Expanded(
-                    child: GestureDetector(
-                      onTap: () => setState(() => _selectedDay = day),
-                      child: AnimatedContainer(
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: List.generate(7, (idx) {
+                final day = idx + 1;
+                final selected = _selectedDay == day;
+                final hasClass = scheduledDays.contains(day);
+                return GestureDetector(
+                  onTap: () => setState(() => _selectedDay = day),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      AnimatedContainer(
                         duration: const Duration(milliseconds: 180),
+                        width: 40,
                         height: 40,
+                        alignment: Alignment.center,
                         decoration: BoxDecoration(
+                          shape: BoxShape.circle,
                           color: selected ? tt.accent : Colors.transparent,
-                          borderRadius: BorderRadius.circular(13),
                         ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              _dayLabels[idx],
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: selected
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: selected
-                                    ? Colors.white
-                                    : tt.textSecondary,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Container(
-                              width: 4,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: hasClass
-                                    ? (selected
-                                          ? Colors.white.withValues(alpha: 0.85)
-                                          : tt.accent.withValues(alpha: 0.7))
-                                    : Colors.transparent,
-                              ),
-                            ),
-                          ],
+                        child: Text(
+                          _dayLabels[idx],
+                          style: TextStyle(
+                            fontFamily: selected
+                                ? AppTheme.displayFamily
+                                : AppTheme.fontFamily,
+                            fontSize: 14,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: selected
+                                ? Colors.white
+                                : hasClass
+                                ? tt.textPrimary
+                                : tt.textMuted,
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                }),
-              ),
+                      const SizedBox(height: 4),
+                      Container(
+                        width: 4.5,
+                        height: 4.5,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: hasClass && !selected
+                              ? tt.accent
+                              : Colors.transparent,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
             ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           if (_loading)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 32),
               child: Center(child: CircularProgressIndicator()),
             )
           else if (_showWeek)
-            ScheduleWeekGrid(
-              items: _weekItems,
-              today: (widget.clock ?? DateTime.now)().weekday,
-              onSelect: _launchForSchedule,
-            )
-          else if (dayItems.isEmpty)
             Container(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: isDark ? tt.surfaceElevated : tt.surface,
+                color: tt.surface,
                 borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: tt.borderSubtle),
+                boxShadow: tt.cardShadow(isDark: isDark),
+              ),
+              child: ScheduleWeekGrid(
+                items: _weekItems,
+                today: now.weekday,
+                courseColors: {for (final c in _courses) c.id: c.colorToken},
+                now: now,
+                onSelect: _launchForSchedule,
+              ),
+            )
+          else if (featuredItem == null)
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: tt.surface,
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: tt.cardShadow(isDark: isDark),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'No classes on this day',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 6),
                   Text(
                     'Tap + Import to load from Schediel or + Add to schedule a class slot.',
-                    style: TextStyle(color: tt.textSecondary, fontSize: 13),
+                    style: TextStyle(
+                      color: tt.textSecondary,
+                      fontSize: 13.5,
+                      height: 1.4,
+                    ),
                   ),
                 ],
               ),
             )
           else ...[
-            _NextClassCard(
-              item: dayItems.first,
-              onStartTap: () => _launchForSchedule(dayItems.first),
+            _FeaturedClassCard(
+              item: featuredItem,
+              colorToken:
+                  courseById[featuredItem.courseId]?.colorToken ??
+                  FolderColorToken.cobalt,
+              statusBadge: featured.badge,
+              onStartTap: () => _launchForSchedule(featuredItem),
             ),
-            const SizedBox(height: 16),
-            if (dayItems.length > 1) ...[
-              Text(
-                'Later Slots',
-                style: TextStyle(
-                  color: tt.textSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+            if (otherItems.isNotEmpty) ...[
+              const SizedBox(height: 22),
+              Text('OTHER CLASSES', style: AppTheme.eyebrow(tt)),
               const SizedBox(height: 10),
-              for (final item in dayItems.skip(1))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _ScheduleSlotTile(
-                    item: item,
-                    tint:
-                        courseById[item.courseId]?.colorToken.resolvedTint(
-                          isDark: isDark,
-                        ) ??
-                        tt.accent,
-                    onTap: () => _launchForSchedule(item),
+              Container(
+                decoration: BoxDecoration(
+                  color: tt.surface,
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: tt.cardShadow(isDark: isDark),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < otherItems.length; i++) ...[
+                        if (i > 0)
+                          Divider(
+                            height: 1,
+                            thickness: 0.6,
+                            indent: 20,
+                            endIndent: 20,
+                            color: tt.hairline,
+                          ),
+                        _ScheduleSlotRow(
+                          item: otherItems[i],
+                          tone:
+                              courseById[otherItems[i].courseId]?.colorToken
+                                  .resolvedTint(isDark: isDark) ??
+                              tt.textSecondary,
+                          onTap: () => _launchForSchedule(otherItems[i]),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
+              ),
             ],
           ],
         ],
@@ -317,8 +403,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 }
 
-class _HeaderActionChip extends StatelessWidget {
-  const _HeaderActionChip({
+class _HeaderActionButton extends StatelessWidget {
+  const _HeaderActionButton({
     super.key,
     required this.label,
     required this.onTap,
@@ -330,18 +416,14 @@ class _HeaderActionChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: isDark ? tt.surfaceElevated : tt.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: tt.borderSubtle),
-      ),
+      color: tt.surfaceElevated,
+      borderRadius: BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           child: Text(
             label,
             style: TextStyle(
@@ -356,184 +438,199 @@ class _HeaderActionChip extends StatelessWidget {
   }
 }
 
-class _NextClassCard extends StatelessWidget {
-  const _NextClassCard({required this.item, required this.onStartTap});
+/// Crisp tonal card spotlighting the active or next scheduled class.
+class _FeaturedClassCard extends StatelessWidget {
+  const _FeaturedClassCard({
+    required this.item,
+    required this.colorToken,
+    required this.onStartTap,
+    this.statusBadge,
+  });
 
   final ScheduleItem item;
+  final FolderColorToken colorToken;
   final VoidCallback onStartTap;
+  final String? statusBadge;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accent = colorToken.resolvedTint(isDark: isDark);
     final header =
         '${item.courseCode ?? 'Course'} • ${item.courseSection ?? ''}';
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: tt.accent.withValues(alpha: isDark ? 0.28 : 0.20),
-        ),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isDark
-              ? [const Color(0xFF23161B), const Color(0xFF15171E)]
-              : [const Color(0xFFFEF4F4), const Color(0xFFFFFFFF)],
-        ),
+        boxShadow: tt.cardShadow(isDark: isDark),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: tt.accent.withValues(alpha: isDark ? 0.20 : 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              'NEXT',
-              style: TextStyle(
-                color: isDark ? tt.accentLight : tt.accent,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.7,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            header,
-            style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.4,
-            ),
-          ),
-          if (item.courseTitle != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              item.courseTitle!,
-              style: TextStyle(color: tt.textSecondary, fontSize: 13.5),
-            ),
-          ],
-          const SizedBox(height: 8),
-          Text(
-            '${item.startTime} - ${item.endTime}  •  ${item.room}',
-            style: TextStyle(
-              color: tt.textSecondary,
-              fontSize: 13,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 18),
-          GestureDetector(
-            key: const Key('schedule_start_attendance_btn'),
-            onTap: onStartTap,
-            child: Container(
-              height: 48,
-              padding: const EdgeInsets.fromLTRB(18, 6, 8, 6),
-              decoration: BoxDecoration(
-                color: tt.primaryActionBg,
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Row(
+      child: TonalCardSurface(
+        topColor: colorToken.surfaceTint(isDark: isDark),
+        bottomColor: colorToken.surfaceTintBottom(isDark: isDark),
+        borderRadius: BorderRadius.circular(24),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  Expanded(
-                    child: Text(
-                      'Start Attendance',
-                      style: TextStyle(
-                        color: tt.primaryActionFg,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
+                  if (statusBadge != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: accent,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        statusBadge!,
+                        style: const TextStyle(
+                          fontFamily: AppTheme.displayFamily,
+                          color: Colors.white,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.5,
+                        ),
                       ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                  ],
                   Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: tt.nfc,
-                      shape: BoxShape.circle,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
                     ),
-                    child: const Icon(
-                      Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: 20,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.10)
+                          : Colors.black.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '${item.startTime} – ${item.endTime}',
+                      style: TextStyle(
+                        color: tt.textPrimary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: 16),
+              Text(
+                header,
+                style: TextStyle(
+                  fontFamily: AppTheme.displayFamily,
+                  color: tt.textPrimary,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                  height: 1.12,
+                ),
+              ),
+              if (item.courseTitle != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  item.courseTitle!,
+                  style: TextStyle(
+                    color: tt.textSecondary,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 4),
+              Text(
+                item.room,
+                style: TextStyle(
+                  color: tt.textSecondary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: FilledButton.icon(
+                  key: const Key('schedule_start_attendance_btn'),
+                  onPressed: onStartTap,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: tt.primaryActionBg,
+                    foregroundColor: tt.primaryActionFg,
+                  ),
+                  icon: TapTrackLogo(color: tt.primaryActionFg, size: 20),
+                  label: const Text('Start Attendance'),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _ScheduleSlotTile extends StatelessWidget {
-  const _ScheduleSlotTile({
+class _ScheduleSlotRow extends StatelessWidget {
+  const _ScheduleSlotRow({
     required this.item,
-    required this.tint,
+    required this.tone,
     required this.onTap,
   });
 
   final ScheduleItem item;
-  final Color tint;
+  final Color tone;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Material(
-      color: isDark ? tt.surfaceElevated : tt.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: tt.borderSubtle),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${item.courseCode ?? ''} • ${item.courseSection ?? ''}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${item.courseCode ?? ''} • ${item.courseSection ?? ''}',
+                    style: TextStyle(
+                      fontFamily: AppTheme.displayFamily,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      color: tt.textPrimary,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${item.startTime} - ${item.endTime} • ${item.room}',
-                      style: TextStyle(
-                        color: tt.textSecondary,
-                        fontSize: 12,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${item.startTime} – ${item.endTime}  ·  ${item.room}',
+                    style: TextStyle(
+                      color: tt.textSecondary,
+                      fontSize: 12.5,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              Icon(Icons.play_arrow_rounded, color: tt.nfc),
-            ],
-          ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: tt.textMuted, size: 20),
+          ],
         ),
       ),
     );
@@ -579,12 +676,12 @@ class _ImportSchedielSheetState extends State<_ImportSchedielSheet> {
           children: [
             Text(
               'Import from Schediel',
-              style: Theme.of(context).textTheme.titleMedium,
+              style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 6),
             Text(
               'Paste a Schediel JSON export or schediel:// offline share link.',
-              style: TextStyle(color: tt.textSecondary, fontSize: 12.5),
+              style: TextStyle(color: tt.textSecondary, fontSize: 13),
             ),
             const SizedBox(height: 14),
             TextField(
@@ -598,7 +695,7 @@ class _ImportSchedielSheetState extends State<_ImportSchedielSheet> {
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
-              height: 48,
+              height: 50,
               child: FilledButton(
                 key: const Key('schediel_import_submit'),
                 onPressed: () async {
@@ -684,9 +781,9 @@ class _AddScheduleSlotSheetState extends State<_AddScheduleSlotSheet> {
           children: [
             Text(
               'Add Class on ${widget.dayName}',
-              style: Theme.of(context).textTheme.titleMedium,
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             DropdownButtonFormField<Course>(
               initialValue: _selectedCourse,
               items: [
@@ -722,10 +819,10 @@ class _AddScheduleSlotSheetState extends State<_AddScheduleSlotSheet> {
               controller: _roomCtrl,
               decoration: const InputDecoration(hintText: 'Room / Lab'),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             SizedBox(
               width: double.infinity,
-              height: 48,
+              height: 50,
               child: FilledButton(
                 onPressed: () async {
                   await widget.repository.addSchedule(

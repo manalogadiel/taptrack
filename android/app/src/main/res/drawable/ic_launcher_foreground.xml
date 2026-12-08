@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Back L-shaped card cleanly separated by a uniform 3.2u gap -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34.2,39.0 L39.8,39.0 L39.8,60.8 C39.8,67.1 44.9,72.2 51.2,72.2 L65.0,72.2 L65.0,73.8 C65.0,78.3 61.3,82.0 56.8,82.0 L34.2,82.0 C29.7,82.0 26.0,78.3 26.0,73.8 L26.0,47.2 C26.0,42.7 29.7,39.0 34.2,39.0 Z" />
+
+    <!-- Front card (CW) with twin NFC wave cutouts (CCW non-zero winding for full API compatibility) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M51.2,26.0 L73.8,26.0 C78.3,26.0 82.0,29.7 82.0,34.2 L82.0,60.8 C82.0,65.3 78.3,69.0 73.8,69.0 L51.2,69.0 C46.7,69.0 43.0,65.3 43.0,60.8 L43.0,34.2 C43.0,29.7 46.7,26.0 51.2,26.0 Z M57.79,39.14 A2.0,2.0 0 0,0 54.82,41.81 A8.5,8.5 0 0,1 54.82,53.19 A2.0,2.0 0 0,0 57.79,55.86 A12.5,12.5 0 0,0 57.79,39.14 Z M65.19,31.38 A2.0,2.0 0 0,0 62.31,34.16 A19.2,19.2 0 0,1 62.31,60.84 A2.0,2.0 0 0,0 65.19,63.62 A23.2,23.2 0 0,0 65.19,31.38 Z" />
+</vector>

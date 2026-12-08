@@ -7,10 +7,13 @@ import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/pdf/attendance_pdf_service.dart';
 import 'package:taptrack/ui/screens/pdf_viewer_screen.dart';
 import 'package:taptrack/ui/screens/roster_picker_screen.dart';
+import 'package:taptrack/ui/widgets/sculpted_folder.dart';
 import 'package:taptrack/ui/widgets/sliding_selector.dart';
 import 'package:taptrack/ui/widgets/student_section_details.dart';
+import 'package:taptrack/ui/widgets/taptrack_logo.dart';
 
-/// Course detail folder showing past Attendance Sessions and enrolled Students.
+/// Course detail folder showing a sculpted vibrant course banner, past
+/// Attendance Sessions, and enrolled Students.
 class CourseFolderScreen extends StatefulWidget {
   const CourseFolderScreen({
     super.key,
@@ -101,91 +104,138 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final courseTint = widget.course.colorToken.resolvedTint(isDark: isDark);
+    final accent = widget.course.colorToken.resolvedTint(isDark: isDark);
 
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  IconButton(
-                    icon: const Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      size: 20,
-                    ),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  const SizedBox(width: 4),
-                  Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: courseTint,
-                      shape: BoxShape.circle,
+                  Material(
+                    color: tt.surfaceElevated,
+                    shape: const CircleBorder(),
+                    clipBehavior: Clip.antiAlias,
+                    child: IconButton(
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 18,
+                      ),
+                      onPressed: () => Navigator.of(context).pop(),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.course.displayLabel,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        Text(
-                          widget.course.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: tt.textSecondary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
+                  const Spacer(),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
+                      horizontal: 12,
+                      vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: isDark ? tt.surfaceElevated : tt.surface,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: tt.borderSubtle),
+                      color: tt.surfaceElevated,
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     child: Text(
                       widget.course.joinCode,
                       style: TextStyle(
-                        color: tt.textSecondary,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
+                        fontFamily: AppTheme.displayFamily,
+                        color: tt.textPrimary,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.6,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton.icon(
-                  key: const Key('folder_start_attendance_btn'),
-                  onPressed: () async {
-                    await widget.onStartAttendance(widget.course);
-                    await _loadFolder();
-                  },
-                  icon: const Icon(Icons.contactless_rounded, size: 20),
-                  label: const Text(
-                    'Start Attendance',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+              const SizedBox(height: 12),
+              Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: tt.cardShadow(isDark: isDark),
+                ),
+                child: TonalCardSurface(
+                  topColor: widget.course.colorToken.surfaceTint(
+                    isDark: isDark,
+                  ),
+                  bottomColor: widget.course.colorToken.surfaceTintBottom(
+                    isDark: isDark,
+                  ),
+                  borderRadius: BorderRadius.circular(22),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            DarkIconMedallion(
+                              icon: Icons.folder_rounded,
+                              size: 36,
+                              iconSize: 18,
+                              backgroundColor: accent.withValues(
+                                alpha: isDark ? 0.24 : 0.16,
+                              ),
+                              iconColor: accent,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    widget.course.displayLabel,
+                                    style: TextStyle(
+                                      fontFamily: AppTheme.displayFamily,
+                                      color: tt.textPrimary,
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.45,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    widget.course.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: tt.textSecondary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 46,
+                          child: FilledButton.icon(
+                            key: const Key('folder_start_attendance_btn'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: tt.primaryActionBg,
+                              foregroundColor: tt.primaryActionFg,
+                            ),
+                            onPressed: () async {
+                              await widget.onStartAttendance(widget.course);
+                              await _loadFolder();
+                            },
+                            icon: TapTrackLogo(
+                              color: tt.primaryActionFg,
+                              size: 20,
+                            ),
+                            label: const Text('Start Attendance'),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -220,77 +270,94 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
         ),
       );
     }
-    return ListView.separated(
-      itemCount: _sessions.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (context, idx) {
-        final s = _sessions[idx];
-        final d = s.startedAt;
-        final dateStr =
-            '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            color: isDark ? tt.surfaceElevated : tt.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: tt.borderSubtle),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: s.isOpen ? tt.present : tt.textMuted,
-                  shape: BoxShape.circle,
+    return SingleChildScrollView(
+      child: Container(
+        decoration: BoxDecoration(
+          color: tt.surface,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: tt.cardShadow(isDark: isDark),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (var i = 0; i < _sessions.length; i++) ...[
+              if (i > 0)
+                Divider(
+                  height: 1,
+                  thickness: 0.6,
+                  indent: 64,
+                  endIndent: 18,
+                  color: tt.hairline,
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      dateStr,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      s.isOpen ? 'Active Session' : 'Attendance Sheet',
-                      style: TextStyle(
-                        color: s.isOpen ? tt.present : tt.textSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'Preview PDF',
-                icon: Icon(
-                  Icons.picture_as_pdf_rounded,
-                  size: 20,
-                  color: tt.textSecondary,
-                ),
-                onPressed: () => _previewSessionPdf(s),
-              ),
-              IconButton(
-                tooltip: 'Share PDF',
-                icon: Icon(
-                  Icons.ios_share_rounded,
-                  size: 20,
-                  color: tt.textSecondary,
-                ),
-                onPressed: () => _shareSessionPdf(s),
-              ),
+              _buildSessionRow(tt, isDark, _sessions[i]),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSessionRow(TapTrackColors tt, bool isDark, SessionRecord s) {
+    final d = s.startedAt;
+    final dateStr =
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      child: Row(
+        children: [
+          DarkIconMedallion(
+            icon: Icons.description_rounded,
+            size: 36,
+            iconSize: 17,
+            backgroundColor: isDark ? tt.canvas : tt.surfaceElevated,
+            iconColor: s.isOpen ? tt.present : tt.accent,
           ),
-        );
-      },
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  dateStr,
+                  style: TextStyle(
+                    fontFamily: AppTheme.displayFamily,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                    color: tt.textPrimary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  s.isOpen ? 'Active Session' : 'Attendance Sheet',
+                  style: TextStyle(
+                    color: s.isOpen ? tt.present : tt.textSecondary,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Preview PDF',
+            icon: Icon(
+              Icons.picture_as_pdf_rounded,
+              size: 20,
+              color: tt.textSecondary,
+            ),
+            onPressed: () => _previewSessionPdf(s),
+          ),
+          IconButton(
+            tooltip: 'Share PDF',
+            icon: Icon(
+              Icons.ios_share_rounded,
+              size: 20,
+              color: tt.textSecondary,
+            ),
+            onPressed: () => _shareSessionPdf(s),
+          ),
+        ],
+      ),
     );
   }
 
@@ -311,15 +378,19 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
   Widget _buildStudentsList(TapTrackColors tt, bool isDark) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Align(
-        alignment: Alignment.centerRight,
-        child: OutlinedButton.icon(
-          onPressed: _addStudents,
-          icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-          label: const Text('Add students'),
-        ),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text('${_students.length} ENROLLED', style: AppTheme.eyebrow(tt)),
+          TextButton.icon(
+            onPressed: _addStudents,
+            style: TextButton.styleFrom(foregroundColor: tt.accent),
+            icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+            label: const Text('Add students'),
+          ),
+        ],
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 6),
       Expanded(
         child: _students.isEmpty
             ? Center(
@@ -334,58 +405,80 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
   );
 
   Widget _buildRoster(TapTrackColors tt, bool isDark) {
-    return ListView.separated(
-      itemCount: _students.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (context, idx) {
-        final student = _students[idx];
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: isDark ? tt.surfaceElevated : tt.surface,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: tt.borderSubtle),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      student.fullName,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${student.srCode} • ${student.program}',
-                      style: TextStyle(color: tt.textSecondary, fontSize: 12),
-                    ),
-                    if (student.sections.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      DefaultTextStyle(
-                        style: TextStyle(color: tt.textSecondary, fontSize: 12),
-                        child: StudentSectionDetails(student: student),
-                      ),
-                    ],
-                  ],
+    return SingleChildScrollView(
+      child: Container(
+        decoration: BoxDecoration(
+          color: tt.surface,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: tt.cardShadow(isDark: isDark),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (var i = 0; i < _students.length; i++) ...[
+              if (i > 0)
+                Divider(
+                  height: 1,
+                  thickness: 0.6,
+                  indent: 18,
+                  endIndent: 18,
+                  color: tt.hairline,
                 ),
-              ),
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: student.nfcUid != null ? tt.present : tt.textMuted,
-                  shape: BoxShape.circle,
-                ),
-              ),
+              _buildStudentRow(tt, _students[i]),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStudentRow(TapTrackColors tt, Student student) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  student.fullName,
+                  style: TextStyle(
+                    fontFamily: AppTheme.displayFamily,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 15,
+                    color: tt.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${student.srCode} • ${student.program}',
+                  style: TextStyle(
+                    color: tt.textSecondary,
+                    fontSize: 12,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                if (student.sections.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  DefaultTextStyle(
+                    style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                    child: StudentSectionDetails(student: student),
+                  ),
+                ],
+              ],
+            ),
           ),
-        );
-      },
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(
+              color: student.nfcUid != null ? tt.present : tt.surfaceHighest,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

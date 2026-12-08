@@ -5,9 +5,11 @@ import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/auth/pin_lock_service.dart';
 import 'package:taptrack/services/nfc/nfc_scanner_service.dart';
-import 'package:taptrack/ui/widgets/register_student.dart';
 import 'package:taptrack/ui/widgets/pin_prompt_dialog.dart';
+import 'package:taptrack/ui/widgets/register_student.dart';
+import 'package:taptrack/ui/widgets/sculpted_folder.dart';
 import 'package:taptrack/ui/widgets/student_registration_fields.dart';
+import 'package:taptrack/ui/widgets/taptrack_logo.dart';
 
 /// Role selection and local profile setup for Professor or Student mode.
 class OnboardingScreen extends StatefulWidget {
@@ -176,7 +178,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         if (existing?.nfcUid != null) {
           setState(() {
             _saving = false;
-            _error = 'This SR code is already saved here. Use Sign in with school ID.';
+            _error =
+                'This SR code is already saved here. Use Sign in with school ID.';
           });
           return;
         }
@@ -207,288 +210,339 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: tt.accent.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: tt.accent.withValues(alpha: 0.28),
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.contactless_rounded,
-                      color: tt.accent,
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Text(
-                        'TapTrack',
-                        style: Theme.of(context).textTheme.headlineSmall,
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: tt.accent,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        alignment: Alignment.center,
+                        child: const TapTrackLogo(
+                          color: Colors.white,
+                          size: 28,
+                        ),
                       ),
-                      Text(
-                        'NFC Attendance & Digital ID',
-                        style: TextStyle(color: tt.textSecondary, fontSize: 13),
+                      const SizedBox(width: 14),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'TapTrack',
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            'NFC Attendance & Digital ID',
+                            style: TextStyle(
+                              color: tt.textSecondary,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 28),
-              if (_selectedRole == null)
-                FutureBuilder(
-                  future: _accounts,
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      return const Text('Accounts unavailable');
-                    }
-                    final accounts = snapshot.data;
-                    if (accounts == null) {
-                      return const LinearProgressIndicator();
-                    }
-                    if (accounts.professors.isEmpty &&
-                        accounts.students.isEmpty) {
-                      return const SizedBox.shrink();
-                    }
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Saved Accounts',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 12),
-                        for (final professor in accounts.professors)
-                          _savedAccount(
-                            tt,
-                            professor.name,
-                            'Professor',
-                            Icons.school_rounded,
-                            () => _openAccount(
-                              AppRole.professor,
-                              professor.id,
-                              professor: professor,
+                  const SizedBox(height: 28),
+                  if (_selectedRole == null)
+                    FutureBuilder(
+                      future: _accounts,
+                      builder: (context, snapshot) {
+                        if (snapshot.hasError) {
+                          return const Text('Accounts unavailable');
+                        }
+                        final accounts = snapshot.data;
+                        if (accounts == null) {
+                          return const LinearProgressIndicator();
+                        }
+                        if (accounts.professors.isEmpty &&
+                            accounts.students.isEmpty) {
+                          return const SizedBox.shrink();
+                        }
+                        final rows = <Widget>[
+                          for (final professor in accounts.professors)
+                            _savedAccountRow(
+                              tt,
+                              isDark,
+                              professor.name,
+                              'Professor',
+                              tt.accent,
+                              Icons.school_rounded,
+                              () => _openAccount(
+                                AppRole.professor,
+                                professor.id,
+                                professor: professor,
+                              ),
                             ),
-                          ),
-                        for (final student in accounts.students)
-                          _savedAccount(
-                            tt,
-                            student.fullName,
-                            'Student',
-                            Icons.badge_rounded,
-                            student.nfcUid != null && widget.nfcService != null
-                                ? _signInStudent
-                                : () =>
-                                      _openAccount(AppRole.student, student.id),
-                          ),
-                        const SizedBox(height: 20),
-                      ],
-                    );
-                  },
-                ),
-              Text(
-                _selectedRole == null
-                    ? 'Choose how you use this device'
-                    : (_selectedRole == AppRole.professor
-                          ? 'Professor Setup'
-                          : 'Student Digital ID Setup'),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 14),
-              if (_selectedRole == null) ...[
-                _RoleChoiceCard(
-                  title: 'Professor Mode',
-                  subtitle: 'Manage courses, scan student school IDs via NFC or QR, and export A4 PDF sheets.',
-                  icon: Icons.school_rounded,
-                  accent: tt.accent,
-                  onTap: () =>
-                      setState(() => _selectedRole = AppRole.professor),
-                ),
-                const SizedBox(height: 14),
-                _RoleChoiceCard(
-                  title: 'Student Mode',
-                  subtitle: 'Display a rotating Digital ID QR code for backup attendance check-in.',
-                  icon: Icons.badge_rounded,
-                  accent: tt.nfc,
-                  onTap: () => setState(() => _selectedRole = AppRole.student),
-                ),
-              ] else if (_selectedRole == AppRole.professor) ...[
-                _buildFieldLabel(tt, 'Full Name'),
-                TextField(
-                  key: const Key('prof_name_field'),
-                  controller: _profNameCtrl,
-                  decoration: const InputDecoration(
-                    hintText: 'Prof. Elena Santos',
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _buildFieldLabel(tt, 'Department'),
-                TextField(
-                  key: const Key('prof_dept_field'),
-                  controller: _profDeptCtrl,
-                  decoration: const InputDecoration(
-                    hintText: 'College / Department',
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _buildFieldLabel(tt, 'Faculty Email (optional)'),
-                TextField(
-                  controller: _profEmailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                    hintText: 'faculty@g.batstate-u.edu.ph',
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _buildFieldLabel(tt, '4-Digit Professor PIN'),
-                TextField(
-                  key: const Key('prof_pin_field'),
-                  controller: _profPinCtrl,
-                  keyboardType: TextInputType.number,
-                  obscureText: true,
-                  maxLength: 4,
-                  decoration: const InputDecoration(
-                    hintText: 'Used to protect class rosters',
-                    counterText: '',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Material(
-                  color: tt.surfaceElevated,
-                  borderRadius: BorderRadius.circular(16),
-                  clipBehavior: Clip.antiAlias,
-                  child: SwitchListTile(
-                    value: _seedStarter,
-                    onChanged: (v) => setState(() => _seedStarter = v),
-                    title: const Text(
-                      'Include starter sample courses',
-                      style: TextStyle(fontSize: 14),
+                          for (final student in accounts.students)
+                            _savedAccountRow(
+                              tt,
+                              isDark,
+                              student.fullName,
+                              'Student',
+                              tt.periwinkle,
+                              Icons.badge_rounded,
+                              student.nfcUid != null &&
+                                      widget.nfcService != null
+                                  ? _signInStudent
+                                  : () => _openAccount(
+                                      AppRole.student,
+                                      student.id,
+                                    ),
+                            ),
+                        ];
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              'SAVED ACCOUNTS',
+                              style: AppTheme.eyebrow(tt),
+                            ),
+                            const SizedBox(height: 10),
+                            Container(
+                              decoration: BoxDecoration(
+                                color: tt.surface,
+                                borderRadius: BorderRadius.circular(24),
+                                boxShadow: tt.cardShadow(isDark: isDark),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Material(
+                                type: MaterialType.transparency,
+                                child: Column(
+                                  children: [
+                                    for (var i = 0; i < rows.length; i++) ...[
+                                      if (i > 0)
+                                        Divider(
+                                          height: 1,
+                                          thickness: 0.6,
+                                          indent: 66,
+                                          endIndent: 18,
+                                          color: tt.hairline,
+                                        ),
+                                      rows[i],
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                          ],
+                        );
+                      },
                     ),
-                    subtitle: Text(
-                      'Preloads CS 3103, IT 2201, and CS 3201',
-                      style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                  Text(
+                    _selectedRole == null
+                        ? 'Choose how you use this device'
+                        : (_selectedRole == AppRole.professor
+                              ? 'Professor Setup'
+                              : 'Student Digital ID Setup'),
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 14),
+                  if (_selectedRole == null) ...[
+                    _RoleChoiceCard(
+                      title: 'Professor Mode',
+                      subtitle:
+                          'Manage courses, scan student school IDs via NFC or QR, and export A4 PDF sheets.',
+                      icon: Icons.school_rounded,
+                      onTap: () =>
+                          setState(() => _selectedRole = AppRole.professor),
                     ),
-                  ),
-                ),
-              ] else ...[
-                if (widget.nfcService != null) ...[
-                  OutlinedButton.icon(
-                    onPressed: _saving ? null : _signInStudent,
-                    icon: const Icon(Icons.contactless_rounded),
-                    label: const Text('Sign in with school ID'),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                StudentRegistrationFields(
-                  input: _studentInput,
-                  keyPrefix: 'stu',
-                ),
-              ],
-              if (_error != null) ...[
-                const SizedBox(height: 14),
-                Text(_error!, style: TextStyle(color: tt.absent, fontSize: 13)),
-              ],
-              if (_selectedRole != null) ...[
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: FilledButton(
-                    key: const Key('complete_onboarding_btn'),
-                    onPressed: _saving ? null : _submit,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: tt.primaryActionBg,
-                      foregroundColor: tt.primaryActionFg,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                    const SizedBox(height: 14),
+                    _RoleChoiceCard(
+                      title: 'Student Mode',
+                      subtitle:
+                          'Display a rotating Digital ID QR code for backup attendance check-in.',
+                      icon: Icons.badge_rounded,
+                      onTap: () =>
+                          setState(() => _selectedRole = AppRole.student),
+                    ),
+                  ] else if (_selectedRole == AppRole.professor) ...[
+                    _buildFieldLabel(tt, 'Full Name'),
+                    TextField(
+                      key: const Key('prof_name_field'),
+                      controller: _profNameCtrl,
+                      decoration: const InputDecoration(
+                        hintText: 'Prof. Elena Santos',
                       ),
                     ),
-                    child: Text(
-                      _selectedRole == AppRole.professor
-                          ? 'Continue as Professor'
-                          : 'Open Digital ID',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    const SizedBox(height: 14),
+                    _buildFieldLabel(tt, 'Department'),
+                    TextField(
+                      key: const Key('prof_dept_field'),
+                      controller: _profDeptCtrl,
+                      decoration: const InputDecoration(
+                        hintText: 'College / Department',
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Center(
-                  child: TextButton(
-                    onPressed: _saving
-                        ? null
-                        : () => setState(() {
-                            _selectedRole = null;
-                            _error = null;
-                          }),
-                    child: Text(
-                      'Back to role choice',
-                      style: TextStyle(color: tt.textSecondary),
+                    const SizedBox(height: 14),
+                    _buildFieldLabel(tt, 'Faculty Email (optional)'),
+                    TextField(
+                      controller: _profEmailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        hintText: 'faculty@g.batstate-u.edu.ph',
+                      ),
                     ),
-                  ),
-                ),
-              ],
-            ],
+                    const SizedBox(height: 14),
+                    _buildFieldLabel(tt, '4-Digit Professor PIN'),
+                    TextField(
+                      key: const Key('prof_pin_field'),
+                      controller: _profPinCtrl,
+                      keyboardType: TextInputType.number,
+                      obscureText: true,
+                      maxLength: 4,
+                      decoration: const InputDecoration(
+                        hintText: 'Used to protect class rosters',
+                        counterText: '',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: tt.surface,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: tt.cardShadow(isDark: isDark),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: SwitchListTile(
+                          value: _seedStarter,
+                          onChanged: (v) => setState(() => _seedStarter = v),
+                          title: const Text(
+                            'Include starter sample courses',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            'Preloads CS 3103, IT 2201, and CS 3201',
+                            style: TextStyle(
+                              color: tt.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ] else ...[
+                    if (widget.nfcService != null) ...[
+                      OutlinedButton.icon(
+                        onPressed: _saving ? null : _signInStudent,
+                        icon: const Icon(Icons.contactless_rounded, size: 19),
+                        label: const Text('Sign in with school ID'),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    StudentRegistrationFields(
+                      input: _studentInput,
+                      keyPrefix: 'stu',
+                    ),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      _error!,
+                      style: TextStyle(color: tt.absent, fontSize: 13),
+                    ),
+                  ],
+                  if (_selectedRole != null) ...[
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: FilledButton(
+                        key: const Key('complete_onboarding_btn'),
+                        onPressed: _saving ? null : _submit,
+                        child: Text(
+                          _selectedRole == AppRole.professor
+                              ? 'Continue as Professor'
+                              : 'Open Digital ID',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Center(
+                      child: TextButton(
+                        onPressed: _saving
+                            ? null
+                            : () => setState(() {
+                                _selectedRole = null;
+                                _error = null;
+                              }),
+                        child: Text(
+                          'Back to role choice',
+                          style: TextStyle(color: tt.textSecondary),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+        );
   }
 
-  Widget _savedAccount(
+  Widget _savedAccountRow(
     TapTrackColors colors,
+    bool isDark,
     String name,
     String role,
+    Color tone,
     IconData icon,
     VoidCallback open,
   ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final tint = role == 'Professor' ? colors.accent : colors.nfc;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: isDark ? colors.surfaceElevated : colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: colors.borderSubtle),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: ListTile(
-          leading: Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: tint.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(11),
+    return InkWell(
+      onTap: _saving ? null : open,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            DarkIconMedallion(
+              icon: icon,
+              size: 38,
+              iconSize: 18,
+              backgroundColor: isDark ? colors.canvas : colors.surfaceElevated,
+              iconColor: tone,
             ),
-            child: Icon(icon, color: tint, size: 20),
-          ),
-          title: Text(
-            name,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            role,
-            style: TextStyle(color: colors.textSecondary, fontSize: 12),
-          ),
-          trailing: Icon(
-            Icons.chevron_right_rounded,
-            color: colors.textSecondary,
-          ),
-          onTap: _saving ? null : open,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    style: TextStyle(
+                      fontFamily: AppTheme.displayFamily,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15.5,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    role,
+                    style: TextStyle(color: colors.textSecondary, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, size: 20, color: colors.textMuted),
+          ],
         ),
       ),
     );
@@ -501,8 +555,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         label,
         style: TextStyle(
           color: tt.textSecondary,
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
@@ -514,58 +568,79 @@ class _RoleChoiceCard extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.icon,
-    required this.accent,
     required this.onTap,
   });
 
   final String title;
   final String subtitle;
   final IconData icon;
-  final Color accent;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Material(
-      color: isDark ? tt.surfaceElevated : tt.surface,
-      shape: RoundedRectangleBorder(
+    return Container(
+      decoration: BoxDecoration(
+        color: tt.surface,
         borderRadius: BorderRadius.circular(22),
-        side: BorderSide(color: tt.borderSubtle),
+        boxShadow: tt.cardShadow(isDark: isDark),
       ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(15),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DarkIconMedallion(
+                  icon: icon,
+                  size: 40,
+                  iconSize: 20,
+                  backgroundColor: tt.accent.withValues(
+                    alpha: isDark ? 0.20 : 0.12,
+                  ),
+                  iconColor: tt.accent,
                 ),
-                child: Icon(icon, color: accent, size: 24),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: TextStyle(color: tt.textSecondary, fontSize: 13),
-                    ),
-                  ],
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontFamily: AppTheme.displayFamily,
+                          color: tt.textPrimary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.35,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          color: tt.textSecondary,
+                          fontSize: 13,
+                          height: 1.38,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              Icon(Icons.chevron_right_rounded, color: tt.textSecondary),
-            ],
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: tt.textMuted,
+                  size: 22,
+                ),
+              ],
+            ),
           ),
         ),
       ),

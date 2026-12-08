@@ -7,8 +7,9 @@ import 'package:taptrack/core/theme/app_theme.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/services/qr/qr_token_codec.dart';
 import 'package:taptrack/ui/widgets/profile_avatar.dart';
+import 'package:taptrack/ui/widgets/sculpted_folder.dart';
 
-/// Displays a student's offline HMAC-rotating Digital ID QR code.
+/// Displays a student's offline HMAC-rotating Digital ID pass.
 class StudentDigitalIdScreen extends StatefulWidget {
   const StudentDigitalIdScreen({
     super.key,
@@ -108,12 +109,16 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen>
   Widget build(BuildContext context) {
     final tt = context.tt;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final glow = tt.neutralBloom(isDark: isDark);
+    final muted = tt.neutralMutedBase(isDark: isDark);
+
     return Scaffold(
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 112),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 116),
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Text(
                   'Digital ID',
@@ -141,127 +146,137 @@ class _StudentDigitalIdScreenState extends State<StudentDigitalIdScreen>
             ),
             const SizedBox(height: 18),
             Container(
-              width: double.infinity,
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                color: isDark ? tt.surfaceElevated : tt.surface,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: tt.borderSubtle),
-                boxShadow: isDark
-                    ? null
-                    : [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.05),
-                          blurRadius: 20,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
+                borderRadius: BorderRadius.circular(26),
+                boxShadow: tt.cardShadow(isDark: isDark),
               ),
-              child: Column(
-                children: [
-                  Container(
-                    height: 5,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [tt.accentDeep, tt.accent, tt.accentLight],
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
-                    child: Column(
-                      children: [
-                        if (widget.profilePhoto != null) ...[
-                          ProfileAvatar(
-                            name: widget.student.fullName,
-                            photo: widget.profilePhoto,
-                            size: 52,
+              child: TonalCardSurface(
+                topColor: glow,
+                bottomColor: muted,
+                borderRadius: BorderRadius.circular(26),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 20, 22, 24),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          DarkIconMedallion(
+                            icon: Icons.badge_rounded,
+                            size: 34,
+                            iconSize: 17,
+                            backgroundColor: tt.accent.withValues(
+                              alpha: isDark ? 0.24 : 0.14,
+                            ),
+                            iconColor: tt.accent,
                           ),
-                          const SizedBox(height: 10),
+                          const Spacer(),
+                          if (widget.onEditProfile != null &&
+                              widget.student.nfcUid != null)
+                            IconButton(
+                              tooltip: 'Edit profile',
+                              onPressed: widget.onEditProfile,
+                              style: IconButton.styleFrom(
+                                backgroundColor: isDark
+                                    ? Colors.white.withValues(alpha: 0.10)
+                                    : Colors.black.withValues(alpha: 0.06),
+                                foregroundColor: tt.textPrimary,
+                              ),
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                            ),
                         ],
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                widget.student.fullName,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.35,
-                                ),
-                              ),
-                            ),
-                            if (widget.onEditProfile != null &&
-                                widget.student.nfcUid != null)
-                              IconButton(
-                                tooltip: 'Edit profile',
-                                onPressed: widget.onEditProfile,
-                                icon: Icon(
-                                  Icons.edit_outlined,
-                                  size: 19,
-                                  color: tt.textSecondary,
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${widget.student.srCode} • ${widget.student.program}',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: tt.textSecondary,
-                            fontSize: 13,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const SizedBox(height: 22),
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: Colors.black.withValues(alpha: 0.06),
-                            ),
-                          ),
-                          child: QrImageView(
-                            data: _token,
-                            version: QrVersions.auto,
-                            size: 210,
-                            backgroundColor: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: _secondsRemaining / 30,
-                            minHeight: 5,
-                            backgroundColor: tt.surfaceHighest,
-                            valueColor: AlwaysStoppedAnimation<Color>(tt.nfc),
-                          ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (widget.profilePhoto != null) ...[
+                        ProfileAvatar(
+                          name: widget.student.fullName,
+                          photo: widget.profilePhoto,
+                          size: 56,
                         ),
                         const SizedBox(height: 10),
-                        Text(
+                      ],
+                      Text(
+                        widget.student.fullName,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: AppTheme.displayFamily,
+                          color: tt.textPrimary,
+                          fontSize: 23,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${widget.student.srCode} • ${widget.student.program}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: tt.textSecondary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(22),
+                          boxShadow: tt.cardShadow(isDark: isDark),
+                        ),
+                        child: QrImageView(
+                          data: _token,
+                          version: QrVersions.auto,
+                          size: 204,
+                          backgroundColor: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: _secondsRemaining / 30,
+                          minHeight: 5,
+                          backgroundColor: isDark
+                              ? Colors.white.withValues(alpha: 0.12)
+                              : TapTrackColors.inkOnVibrant.withValues(
+                                  alpha: 0.10,
+                                ),
+                          valueColor: AlwaysStoppedAnimation<Color>(tt.accent),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.10)
+                              : TapTrackColors.inkOnVibrant.withValues(
+                                  alpha: 0.07,
+                                ),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
                           'QR refreshes in ${_secondsRemaining}s',
                           style: TextStyle(
-                            color: tt.textSecondary,
+                            color: tt.textPrimary,
                             fontSize: 12,
-                            fontWeight: FontWeight.w500,
+                            fontWeight: FontWeight.w600,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
             if (widget.onRegister != null && widget.student.nfcUid == null) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(

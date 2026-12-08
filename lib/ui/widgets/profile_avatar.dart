@@ -17,6 +17,7 @@ class ProfileAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tt = context.tt;
     final words = name.trim().split(RegExp(r'\s+'));
     final initials = words
         .where((word) => word.isNotEmpty)
@@ -27,7 +28,9 @@ class ProfileAvatar extends StatelessWidget {
       child: Text(
         initials,
         style: TextStyle(
-          color: context.tt.textPrimary,
+          fontFamily: AppTheme.displayFamily,
+          color: tt.textPrimary,
+          fontSize: size * 0.36,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -35,7 +38,7 @@ class ProfileAvatar extends StatelessWidget {
     return ExcludeSemantics(
       child: ClipOval(
         child: ColoredBox(
-          color: context.tt.surfaceHighest,
+          color: tt.surfaceElevated,
           child: SizedBox.square(
             dimension: size,
             child: photo == null

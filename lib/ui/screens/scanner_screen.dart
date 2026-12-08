@@ -612,9 +612,10 @@ class _ScannerScreenState extends State<ScannerScreen>
                               widget.course.displayLabel,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
-                                fontSize: 16,
+                                fontFamily: AppTheme.displayFamily,
+                                fontSize: 18,
                                 fontWeight: FontWeight.w700,
-                                letterSpacing: -0.3,
+                                letterSpacing: -0.35,
                               ),
                             ),
                           ),
@@ -636,6 +637,23 @@ class _ScannerScreenState extends State<ScannerScreen>
                         ],
                       ),
                       const SizedBox(height: 8),
+                      if (_enrolledCount > 0) ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(3),
+                          child: LinearProgressIndicator(
+                            value: (_checkedInCount / _enrolledCount).clamp(
+                              0.0,
+                              1.0,
+                            ),
+                            minHeight: 4,
+                            backgroundColor: tt.surfaceElevated,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              tt.accent,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       SizedBox(
                         width: 246,
                         child: SlidingSelector(
@@ -698,38 +716,84 @@ class _ScannerScreenState extends State<ScannerScreen>
                       const SizedBox(height: 20),
                       if (_lastStudent != null)
                         Container(
+                          width: double.infinity,
+                          constraints: const BoxConstraints(maxWidth: 360),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 18,
-                            vertical: 12,
+                            vertical: 14,
                           ),
                           decoration: BoxDecoration(
-                            color: isDark ? tt.surfaceElevated : tt.surface,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: dotColor.withValues(alpha: 0.30),
-                            ),
+                            color: tt.surface,
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: tt.cardShadow(isDark: isDark),
                           ),
-                          child: Column(
+                          child: Row(
                             children: [
-                              Text(
-                                _lastStudent!.fullName,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.25,
+                              Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: dotColor,
+                                  shape: BoxShape.circle,
                                 ),
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                _lastStudentMeta ?? _lastStudent!.srCode,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: tt.textSecondary,
-                                  fontSize: 12.5,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _lastStudent!.fullName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: AppTheme.displayFamily,
+                                        fontSize: 16.5,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: -0.3,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      _lastStudentMeta ?? _lastStudent!.srCode,
+                                      style: TextStyle(
+                                        color: tt.textSecondary,
+                                        fontSize: 12.5,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
                                   ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: dotColor.withValues(
+                                    alpha: isDark ? 0.20 : 0.14,
+                                  ),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  switch (_glowState) {
+                                    ScannerGlowState.scanned => 'PRESENT',
+                                    ScannerGlowState.late => 'LATE',
+                                    ScannerGlowState.error => 'CHECK ID',
+                                    ScannerGlowState.waiting => 'READY',
+                                  },
+                                  style: TextStyle(
+                                    fontFamily: AppTheme.displayFamily,
+                                    color: dotColor,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.4,
+                                  ),
                                 ),
                               ),
                             ],

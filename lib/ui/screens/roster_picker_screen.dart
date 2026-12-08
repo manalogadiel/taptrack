@@ -130,7 +130,7 @@ class _RosterPickerScreenState extends State<RosterPickerScreen> {
                   },
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               FilledButton(
                 onPressed: _saving || _selected.isEmpty ? null : _save,
                 child: Text(
@@ -172,7 +172,7 @@ class _RosterPickerScreenState extends State<RosterPickerScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (sectionKeys.isNotEmpty) ...[
-          Text('Section', style: Theme.of(context).textTheme.titleSmall),
+          Text('SECTION', style: AppTheme.eyebrow(tt)),
           const SizedBox(height: 6),
           DropdownButtonFormField<String>(
             initialValue: _sectionFilter,
@@ -191,7 +191,7 @@ class _RosterPickerScreenState extends State<RosterPickerScreen> {
                     setState(() => _sectionFilter = value ?? '');
                   },
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
         ],
         Expanded(
           child: matching.isEmpty
@@ -201,62 +201,73 @@ class _RosterPickerScreenState extends State<RosterPickerScreen> {
                     style: TextStyle(color: tt.textSecondary),
                   ),
                 )
-              : ListView.separated(
-                  itemCount: matching.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
-                    final student = matching[index];
-                    final checked = _selected.contains(student.id);
-                    return Material(
-                      color: isDark ? tt.surfaceElevated : tt.surface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                        side: BorderSide(
-                          color: checked
-                              ? tt.accent.withValues(alpha: 0.5)
-                              : tt.borderSubtle,
-                        ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: CheckboxListTile(
-                        title: Text(
-                          student.fullName,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              student.srCode,
-                              style: TextStyle(
-                                color: tt.textSecondary,
-                                fontSize: 12.5,
+              : SingleChildScrollView(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: tt.surface,
+                      borderRadius: BorderRadius.circular(18),
+                      boxShadow: tt.cardShadow(isDark: isDark),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < matching.length; i++) ...[
+                            if (i > 0)
+                              Divider(
+                                height: 1,
+                                thickness: 0.6,
+                                indent: 18,
+                                endIndent: 18,
+                                color: tt.hairline,
                               ),
-                            ),
-                            DefaultTextStyle(
-                              style: TextStyle(
-                                color: tt.textSecondary,
-                                fontSize: 12,
+                            CheckboxListTile(
+                              title: Text(
+                                matching[i].fullName,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                              child: StudentSectionDetails(student: student),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    matching[i].srCode,
+                                    style: TextStyle(
+                                      color: tt.textSecondary,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                  DefaultTextStyle(
+                                    style: TextStyle(
+                                      color: tt.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                    child: StudentSectionDetails(
+                                      student: matching[i],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              value: _selected.contains(matching[i].id),
+                              onChanged: _saving
+                                  ? null
+                                  : (isChecked) {
+                                      setState(() {
+                                        if (isChecked == true) {
+                                          _selected.add(matching[i].id);
+                                        } else {
+                                          _selected.remove(matching[i].id);
+                                        }
+                                      });
+                                    },
                             ),
                           ],
-                        ),
-                        value: checked,
-                        onChanged: _saving
-                            ? null
-                            : (isChecked) {
-                                setState(() {
-                                  if (isChecked == true) {
-                                    _selected.add(student.id);
-                                  } else {
-                                    _selected.remove(student.id);
-                                  }
-                                });
-                              },
+                        ],
                       ),
-                    );
-                  },
+                    ),
+                  ),
                 ),
         ),
       ],

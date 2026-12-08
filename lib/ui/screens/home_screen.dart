@@ -7,7 +7,7 @@ import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/ui/screens/course_folder_screen.dart';
 import 'package:taptrack/ui/widgets/profile_avatar.dart';
 
-/// Home dashboard with borderless Course Folders bento cards and multi-row overview.
+/// Home dashboard with Course Folders bento cards and multi-row overview.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -137,16 +137,31 @@ class _HomeScreenState extends State<HomeScreen> {
                   name: widget.professor.name,
                   photo: widget.profilePhoto,
                 ),
-                const SizedBox(width: 11),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    widget.professor.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -.35,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.professor.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -.35,
+                        ),
+                      ),
+                      if (widget.professor.department.isNotEmpty)
+                        Text(
+                          widget.professor.department,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: tt.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -157,8 +172,9 @@ class _HomeScreenState extends State<HomeScreen> {
             Container(
               height: 48,
               decoration: BoxDecoration(
-                color: tt.surfaceElevated,
-                borderRadius: BorderRadius.circular(18),
+                color: isDark ? tt.surfaceElevated : tt.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: tt.borderSubtle),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(
@@ -196,7 +212,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 24),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -206,7 +222,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 Text(
                   '${_folders.length} active',
-                  style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                  style: TextStyle(
+                    color: tt.textSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ],
             ),
@@ -220,8 +240,8 @@ class _HomeScreenState extends State<HomeScreen> {
               LayoutBuilder(
                 builder: (context, constraints) {
                   final textScale = MediaQuery.textScalerOf(context);
-                  final minHeight = 74 + textScale.scale(36);
-                  final tileHeight = ((constraints.maxWidth - 12) / 2 / 1.28)
+                  final minHeight = 82 + textScale.scale(40);
+                  final tileHeight = ((constraints.maxWidth - 12) / 2 / 1.24)
                       .clamp(minHeight, minHeight + 78);
                   return GridView.builder(
                     shrinkWrap: true,
@@ -259,7 +279,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   visibleOverview.length == 1
                       ? '1 subject'
                       : '${visibleOverview.length} subjects',
-                  style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                  style: TextStyle(
+                    color: tt.textSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ],
             ),
@@ -268,8 +292,9 @@ class _HomeScreenState extends State<HomeScreen> {
               Container(
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: tt.surfaceElevated,
+                  color: isDark ? tt.surfaceElevated : tt.surface,
                   borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: tt.borderSubtle),
                 ),
                 child: Text(
                   'No classes scheduled today. Open Schedule or start an attendance scan directly.',
@@ -304,83 +329,79 @@ class _CourseFolderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = context.tt;
     final course = summary.course;
-    final isVivid = course.colorToken.cardFill != null;
-    const ink = Color(0xFF181818);
-    final titleColor = isVivid ? ink : tt.textPrimary;
-    final subtitleColor = isVivid ? ink : tt.textSecondary;
+    final tint = course.colorToken.resolvedTint(isDark: isDark);
 
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(15),
-        decoration: course.colorToken.folderDecoration(isDark: isDark),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: isVivid
-                        ? Colors.white.withValues(alpha: 0.22)
-                        : course.colorToken.tintColor.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(11),
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(22),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Ink(
+          padding: const EdgeInsets.all(15),
+          decoration: course.colorToken.folderDecoration(isDark: isDark),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: tint.withValues(alpha: isDark ? 0.18 : 0.12),
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    child: Icon(Icons.folder_rounded, size: 19, color: tint),
                   ),
-                  child: Icon(
-                    Icons.folder_rounded,
-                    size: 18,
-                    color: isVivid ? ink : course.colorToken.tintColor,
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? tt.surface.withValues(alpha: 0.72)
+                          : tt.surfaceElevated,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: tt.borderSubtle),
+                    ),
+                    child: Icon(
+                      Icons.north_east_rounded,
+                      size: 15,
+                      color: tt.textSecondary,
+                    ),
                   ),
-                ),
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: isVivid
-                        ? Colors.white
-                        : (isDark
-                              ? const Color(0xFF0A0C12)
-                              : tt.surfaceElevated),
-                    shape: BoxShape.circle,
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    course.displayLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.35,
+                      color: tt.textPrimary,
+                    ),
                   ),
-                  child: Icon(
-                    Icons.north_east_rounded,
-                    size: 16,
-                    color: isVivid ? ink : tt.textPrimary,
+                  const SizedBox(height: 3),
+                  Text(
+                    '${summary.pdfCount} PDFs',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: tt.textSecondary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
-              ],
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  course.displayLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: subtitleColor,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${summary.pdfCount} PDFs',
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.4,
-                    color: titleColor,
-                  ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -395,73 +416,124 @@ class _AddCourseTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    return GestureDetector(
-      key: const Key('home_add_course_tile'),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(15),
-        decoration: FolderColorToken.mint.folderDecoration(
-          isDark: Theme.of(context).brightness == Brightness.dark,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(22),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const Key('home_add_course_tile'),
+        onTap: onTap,
+        child: CustomPaint(
+          painter: _DashedBorderPainter(
+            color: tt.textMuted.withValues(alpha: isDark ? 0.42 : 0.36),
+            radius: 22,
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(15),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? tt.surface.withValues(alpha: 0.65)
+                  : tt.surface.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: tt.accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: Icon(Icons.add_rounded, color: tt.accentLight),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: tt.accent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: Icon(Icons.add_rounded, color: tt.accent),
+                    ),
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: tt.surfaceElevated,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.north_east_rounded,
+                        size: 15,
+                        color: tt.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: tt.surfaceHighest,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.north_east_rounded,
-                    size: 16,
-                    color: tt.textSecondary,
-                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Add New',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.35,
+                        color: tt.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Course Folders',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: tt.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Course Folders',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                    color: tt.textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Add New',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.4,
-                    color: tt.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
+}
+
+class _DashedBorderPainter extends CustomPainter {
+  const _DashedBorderPainter({required this.color, required this.radius});
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.2
+      ..style = PaintingStyle.stroke;
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(0.6),
+          Radius.circular(radius),
+        ),
+      );
+    const dash = 6.0;
+    const gap = 5.0;
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final next = (distance + dash).clamp(0.0, metric.length);
+        canvas.drawPath(metric.extractPath(distance, next), paint);
+        distance += dash + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorderPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
 }
 
 class _TapTrackMark extends StatelessWidget {
@@ -474,25 +546,32 @@ class _TapTrackMark extends StatelessWidget {
       label: 'TapTrack',
       image: true,
       child: ExcludeSemantics(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.contactless_rounded,
-              color: colors.textPrimary,
-              size: 21,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              'TapTrack',
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -.45,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: colors.accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.contactless_rounded,
+                color: colors.accent,
+                size: 17,
               ),
-            ),
-          ],
+              const SizedBox(width: 5),
+              Text(
+                'TapTrack',
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -.35,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -504,16 +583,17 @@ class _OverviewSubjectCard extends StatelessWidget {
 
   final CourseOverviewRow row;
 
-  static const _ink = Color(0xFF171D00);
-  static const _mutedInk = Color(0xFF354100);
-
   @override
   Widget build(BuildContext context) {
+    final tt = context.tt;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-      decoration: const BoxDecoration(
-        color: Color(0xFFCCFF00),
-        borderRadius: BorderRadius.all(Radius.circular(38)),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      decoration: BoxDecoration(
+        color: isDark ? tt.surfaceElevated : tt.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: tt.borderSubtle),
       ),
       child: Column(
         children: [
@@ -524,32 +604,42 @@ class _OverviewSubjectCard extends StatelessWidget {
                   row.section.isEmpty
                       ? row.courseCode
                       : '${row.courseCode}  ${row.section}',
-                  style: const TextStyle(
-                    color: _ink,
+                  style: TextStyle(
+                    color: tt.textPrimary,
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
+                    letterSpacing: -0.25,
                   ),
                 ),
               ),
               const SizedBox(width: 10),
-              Text(
-                row.startTimeLabel,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: _mutedInk,
-                  fontFeatures: [FontFeature.tabularFigures()],
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: tt.surfaceHighest.withValues(alpha: isDark ? 0.8 : 0.7),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  row.startTimeLabel,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: tt.textSecondary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 11),
+          const SizedBox(height: 12),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _metric(label: 'Present', count: row.presentCount),
-              _metric(label: 'Late', count: row.lateCount),
-              _metric(label: 'Absent', count: row.absentCount),
+              _metric(tt, dot: tt.present, label: 'Present', count: row.presentCount),
+              _metric(tt, dot: tt.late, label: 'Late', count: row.lateCount),
+              _metric(tt, dot: tt.absent, label: 'Absent', count: row.absentCount),
             ],
           ),
         ],
@@ -557,24 +647,36 @@ class _OverviewSubjectCard extends StatelessWidget {
     );
   }
 
-  static Widget _metric({required String label, required int count}) {
+  static Widget _metric(
+    TapTrackColors tt, {
+    required Color dot,
+    required String label,
+    required int count,
+  }) {
     return Expanded(
       child: Row(
         children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
           Flexible(
             child: Text(
               label,
-              style: const TextStyle(color: _mutedInk, fontSize: 12),
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: tt.textSecondary, fontSize: 12),
             ),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 5),
           Text(
             '$count',
-            style: const TextStyle(
-              color: _ink,
-              fontSize: 12,
+            style: TextStyle(
+              color: tt.textPrimary,
+              fontSize: 12.5,
               fontWeight: FontWeight.w700,
-              fontFeatures: [FontFeature.tabularFigures()],
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -622,11 +724,12 @@ class _CreateCourseSheetState extends State<_CreateCourseSheet> {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           20,
-          20,
+          6,
           20,
           MediaQuery.of(context).viewInsets.bottom + 24,
         ),
@@ -662,7 +765,7 @@ class _CreateCourseSheetState extends State<_CreateCourseSheet> {
               children: [
                 Text(
                   'Folder Tint',
-                  style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                  style: TextStyle(color: tt.textSecondary, fontSize: 12.5),
                 ),
                 const SizedBox(width: 12),
                 for (final token in FolderColorToken.values)
@@ -670,11 +773,14 @@ class _CreateCourseSheetState extends State<_CreateCourseSheet> {
                     onTap: () => setState(() => _selectedColor = token),
                     child: Container(
                       margin: const EdgeInsets.only(right: 10),
-                      width: 28,
-                      height: 28,
+                      width: 30,
+                      height: 30,
                       decoration: BoxDecoration(
-                        color: token.tintColor,
+                        color: token.resolvedTint(isDark: isDark),
                         shape: BoxShape.circle,
+                        border: _selectedColor == token
+                            ? Border.all(color: tt.textPrimary, width: 2)
+                            : null,
                       ),
                       child: _selectedColor == token
                           ? const Icon(
@@ -708,13 +814,6 @@ class _CreateCourseSheetState extends State<_CreateCourseSheet> {
                   );
                   if (context.mounted) Navigator.of(context).pop(true);
                 },
-                style: FilledButton.styleFrom(
-                  backgroundColor: tt.primaryActionBg,
-                  foregroundColor: tt.primaryActionFg,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
                 child: const Text('Create Folder'),
               ),
             ),

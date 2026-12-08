@@ -217,15 +217,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               Row(
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: 46,
+                    height: 46,
                     decoration: BoxDecoration(
-                      color: tt.accent.withValues(alpha: 0.16),
+                      color: tt.accent.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: tt.accent.withValues(alpha: 0.28),
+                      ),
                     ),
                     child: Icon(
                       Icons.contactless_rounded,
-                      color: tt.accentLight,
+                      color: tt.accent,
                       size: 24,
                     ),
                   ),
@@ -320,7 +323,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   title: 'Student Mode',
                   subtitle: 'Display a rotating Digital ID QR code for backup attendance check-in.',
                   icon: Icons.badge_rounded,
-                  accent: tt.present,
+                  accent: tt.nfc,
                   onTap: () => setState(() => _selectedRole = AppRole.student),
                 ),
               ] else if (_selectedRole == AppRole.professor) ...[
@@ -451,20 +454,45 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     String role,
     IconData icon,
     VoidCallback open,
-  ) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Material(
-      color: colors.surfaceElevated,
-      borderRadius: BorderRadius.circular(18),
-      child: ListTile(
-        leading: Icon(icon, color: colors.accentLight),
-        title: Text(name),
-        subtitle: Text(role),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: _saving ? null : open,
+  ) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tint = role == 'Professor' ? colors.accent : colors.nfc;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: isDark ? colors.surfaceElevated : colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: colors.borderSubtle),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          leading: Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: tint.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(icon, color: tint, size: 20),
+          ),
+          title: Text(
+            name,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            role,
+            style: TextStyle(color: colors.textSecondary, fontSize: 12),
+          ),
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            color: colors.textSecondary,
+          ),
+          onTap: _saving ? null : open,
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _buildFieldLabel(TapTrackColors tt, String label) {
     return Padding(
@@ -499,11 +527,15 @@ class _RoleChoiceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: tt.surfaceElevated,
-      borderRadius: BorderRadius.circular(22),
-      child: InkWell(
+      color: isDark ? tt.surfaceElevated : tt.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: tt.borderSubtle),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -513,8 +545,8 @@ class _RoleChoiceCard extends StatelessWidget {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(16),
+                  color: accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(15),
                 ),
                 child: Icon(icon, color: accent, size: 24),
               ),

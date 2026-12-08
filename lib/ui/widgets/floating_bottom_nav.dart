@@ -19,17 +19,16 @@ class FloatingBottomNav extends StatelessWidget {
   final VoidCallback? onScanTap;
   final bool studentMode;
 
-  static const _selectedFill = Color(0xFFFDFEED);
-  static const _selectedInk = Color(0xFF181818);
   static const _slotWidth = 50.0;
   static const _slotHeight = 48.0;
   static const _highlightWidth = 42.0;
   static const _highlightHeight = 38.0;
-  static const _highlightRadius = BorderRadius.all(Radius.circular(12));
+  static const _highlightRadius = BorderRadius.all(Radius.circular(14));
 
   @override
   Widget build(BuildContext context) {
     final colors = context.tt;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 230);
@@ -39,62 +38,94 @@ class FloatingBottomNav extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(27),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-              child: ColoredBox(
-                color: colors.dockSurface,
-                child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      AnimatedPositionedDirectional(
-                        duration: duration,
-                        curve: Curves.easeOutCubic,
-                        start:
-                            activeTab.index * _slotWidth +
-                            (_slotWidth - _highlightWidth) / 2,
-                        top: (_slotHeight - _highlightHeight) / 2,
-                        width: _highlightWidth,
-                        height: _highlightHeight,
-                        child: const DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: _selectedFill,
-                            borderRadius: _highlightRadius,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(27),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.08),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(27),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.dockSurface,
+                    borderRadius: BorderRadius.circular(27),
+                    border: Border.all(color: colors.borderSubtle),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        AnimatedPositionedDirectional(
+                          duration: duration,
+                          curve: Curves.easeOutCubic,
+                          start:
+                              activeTab.index * _slotWidth +
+                              (_slotWidth - _highlightWidth) / 2,
+                          top: (_slotHeight - _highlightHeight) / 2,
+                          width: _highlightWidth,
+                          height: _highlightHeight,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.primaryActionBg,
+                              borderRadius: _highlightRadius,
+                            ),
                           ),
                         ),
-                      ),
-                      Material(
-                        type: MaterialType.transparency,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final tab in NavTab.values)
-                              _buildTab(tab, colors.textSecondary),
-                          ],
+                        Material(
+                          type: MaterialType.transparency,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final tab in NavTab.values)
+                                _buildTab(
+                                  tab,
+                                  colors.primaryActionFg,
+                                  colors.textSecondary,
+                                ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
           if (onScanTap != null) ...[
-            const SizedBox(width: 8),
-            SizedBox.square(
-              dimension: 54,
-              child: IconButton.filled(
-                key: const Key('nav_scan_btn'),
-                tooltip: 'Start NFC Attendance Scan',
-                onPressed: onScanTap,
-                style: IconButton.styleFrom(
-                  backgroundColor: TapTrackColors.nfcBlue,
-                  foregroundColor: Colors.white,
+            const SizedBox(width: 10),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: colors.nfc.withValues(alpha: isDark ? 0.42 : 0.30),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: SizedBox.square(
+                dimension: 54,
+                child: IconButton.filled(
+                  key: const Key('nav_scan_btn'),
+                  tooltip: 'Start NFC Attendance Scan',
+                  onPressed: onScanTap,
+                  style: IconButton.styleFrom(
+                    backgroundColor: colors.nfc,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.contactless_rounded, size: 28),
                 ),
-                icon: const Icon(Icons.contactless_rounded, size: 28),
               ),
             ),
           ],
@@ -103,7 +134,7 @@ class FloatingBottomNav extends StatelessWidget {
     );
   }
 
-  Widget _buildTab(NavTab tab, Color idleInk) {
+  Widget _buildTab(NavTab tab, Color selectedInk, Color idleInk) {
     final (label, glyph) = switch (tab) {
       NavTab.home =>
         studentMode
@@ -125,8 +156,8 @@ class FloatingBottomNav extends StatelessWidget {
           tooltip: label,
           onPressed: () => onSelectTab(tab),
           style: IconButton.styleFrom(
-            foregroundColor: selected ? _selectedInk : idleInk,
-            overlayColor: selected ? _selectedInk : idleInk,
+            foregroundColor: selected ? selectedInk : idleInk,
+            overlayColor: selected ? selectedInk : idleInk,
             shape: const RoundedRectangleBorder(borderRadius: _highlightRadius),
           ),
           icon: Icon(glyph, size: 22),

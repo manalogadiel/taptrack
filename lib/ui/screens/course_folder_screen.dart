@@ -7,6 +7,7 @@ import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/pdf/attendance_pdf_service.dart';
 import 'package:taptrack/ui/screens/pdf_viewer_screen.dart';
 import 'package:taptrack/ui/screens/roster_picker_screen.dart';
+import 'package:taptrack/ui/widgets/sliding_selector.dart';
 import 'package:taptrack/ui/widgets/student_section_details.dart';
 
 /// Course detail folder showing past Attendance Sessions and enrolled Students.
@@ -99,6 +100,9 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final courseTint = widget.course.colorToken.resolvedTint(isDark: isDark);
+
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -116,6 +120,15 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   const SizedBox(width: 4),
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: courseTint,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,6 +139,8 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                         ),
                         Text(
                           widget.course.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: tt.textSecondary,
                             fontSize: 12,
@@ -134,14 +149,16 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: tt.surfaceElevated,
-                      borderRadius: BorderRadius.circular(12),
+                      color: isDark ? tt.surfaceElevated : tt.surface,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: tt.borderSubtle),
                     ),
                     child: Text(
                       widget.course.joinCode,
@@ -149,6 +166,7 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                         color: tt.textSecondary,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -164,13 +182,6 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                     await widget.onStartAttendance(widget.course);
                     await _loadFolder();
                   },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: tt.primaryActionBg,
-                    foregroundColor: tt.primaryActionFg,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
                   icon: const Icon(Icons.contactless_rounded, size: 20),
                   label: const Text(
                     'Start Attendance',
@@ -179,34 +190,19 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: tt.surfaceElevated,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  children: [
-                    _SegmentButton(
-                      label: 'Sessions',
-                      selected: _segment == 0,
-                      onTap: () => setState(() => _segment = 0),
-                    ),
-                    _SegmentButton(
-                      label: 'Students',
-                      selected: _segment == 1,
-                      onTap: () => setState(() => _segment = 1),
-                    ),
-                  ],
-                ),
+              SlidingSelector(
+                labels: const ['Sessions', 'Students'],
+                index: _segment,
+                height: 38,
+                onSelect: (index) => setState(() => _segment = index),
               ),
               const SizedBox(height: 14),
               Expanded(
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
                     : _segment == 0
-                    ? _buildSessionsList(tt)
-                    : _buildStudentsList(tt),
+                    ? _buildSessionsList(tt, isDark)
+                    : _buildStudentsList(tt, isDark),
               ),
             ],
           ),
@@ -215,7 +211,7 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
     );
   }
 
-  Widget _buildSessionsList(TapTrackColors tt) {
+  Widget _buildSessionsList(TapTrackColors tt, bool isDark) {
     if (_sessions.isEmpty) {
       return Center(
         child: Text(
@@ -235,11 +231,21 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
-            color: tt.surfaceElevated,
+            color: isDark ? tt.surfaceElevated : tt.surface,
             borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: tt.borderSubtle),
           ),
           child: Row(
             children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: s.isOpen ? tt.present : tt.textMuted,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,6 +255,7 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
                         fontSize: 14,
+                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -264,12 +271,20 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
               ),
               IconButton(
                 tooltip: 'Preview PDF',
-                icon: const Icon(Icons.picture_as_pdf_rounded, size: 20),
+                icon: Icon(
+                  Icons.picture_as_pdf_rounded,
+                  size: 20,
+                  color: tt.textSecondary,
+                ),
                 onPressed: () => _previewSessionPdf(s),
               ),
               IconButton(
                 tooltip: 'Share PDF',
-                icon: const Icon(Icons.ios_share_rounded, size: 20),
+                icon: Icon(
+                  Icons.ios_share_rounded,
+                  size: 20,
+                  color: tt.textSecondary,
+                ),
                 onPressed: () => _shareSessionPdf(s),
               ),
             ],
@@ -293,14 +308,14 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
     await _loadFolder();
   }
 
-  Widget _buildStudentsList(TapTrackColors tt) => Column(
+  Widget _buildStudentsList(TapTrackColors tt, bool isDark) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Align(
         alignment: Alignment.centerRight,
-        child: FilledButton.tonalIcon(
+        child: OutlinedButton.icon(
           onPressed: _addStudents,
-          icon: const Icon(Icons.person_add_alt_1_rounded),
+          icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
           label: const Text('Add students'),
         ),
       ),
@@ -313,12 +328,12 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                   style: TextStyle(color: tt.textSecondary),
                 ),
               )
-            : _buildRoster(tt),
+            : _buildRoster(tt, isDark),
       ),
     ],
   );
 
-  Widget _buildRoster(TapTrackColors tt) {
+  Widget _buildRoster(TapTrackColors tt, bool isDark) {
     return ListView.separated(
       itemCount: _students.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -327,8 +342,9 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
-            color: tt.surfaceElevated,
+            color: isDark ? tt.surfaceElevated : tt.surface,
             borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: tt.borderSubtle),
           ),
           child: Row(
             children: [
@@ -370,44 +386,6 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
           ),
         );
       },
-    );
-  }
-}
-
-class _SegmentButton extends StatelessWidget {
-  const _SegmentButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tt = context.tt;
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          height: 38,
-          decoration: BoxDecoration(
-            color: selected ? tt.surfaceHighest : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-              color: selected ? tt.textPrimary : tt.textSecondary,
-              fontSize: 13,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -127,8 +127,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final dayItems = _dayItems;
     final courseById = {for (final c in _courses) c.id: c};
+    final scheduledDays = _weekItems.map((e) => e.dayOfWeek).toSet();
 
     return SafeArea(
       child: ListView(
@@ -167,15 +169,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Center(
             child: SizedBox(
               width: 228,
               child: SlidingSelector(
                 labels: const ['Today', 'Week'],
                 index: _showWeek ? 1 : 0,
-                indicatorColor: FolderColorStyle.periwinkle,
-                selectedForeground: TapTrackColors.dark.canvas,
                 onSelect: (index) => setState(() {
                   _showWeek = index == 1;
                   if (!_showWeek) {
@@ -185,42 +185,59 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           if (!_showWeek)
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: tt.surfaceElevated,
-                borderRadius: BorderRadius.circular(20),
+                color: isDark ? tt.surfaceElevated : tt.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: tt.borderSubtle),
               ),
               child: Row(
                 children: List.generate(7, (idx) {
                   final day = idx + 1;
                   final selected = _selectedDay == day;
+                  final hasClass = scheduledDays.contains(day);
                   return Expanded(
                     child: GestureDetector(
-                      onTap: () {
-                        setState(() => _selectedDay = day);
-                      },
+                      onTap: () => setState(() => _selectedDay = day),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 180),
-                        height: 38,
+                        height: 40,
                         decoration: BoxDecoration(
                           color: selected ? tt.accent : Colors.transparent,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(13),
                         ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          _dayLabels[idx],
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: selected
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: selected
-                                ? Theme.of(context).colorScheme.onPrimary
-                                : tt.textSecondary,
-                          ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              _dayLabels[idx],
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: selected
+                                    ? Colors.white
+                                    : tt.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Container(
+                              width: 4,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: hasClass
+                                    ? (selected
+                                          ? Colors.white.withValues(alpha: 0.85)
+                                          : tt.accent.withValues(alpha: 0.7))
+                                    : Colors.transparent,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -244,8 +261,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: tt.surfaceElevated,
+                color: isDark ? tt.surfaceElevated : tt.surface,
                 borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: tt.borderSubtle),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,7 +302,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   child: _ScheduleSlotTile(
                     item: item,
                     tint:
-                        courseById[item.courseId]?.colorToken.tintColor ??
+                        courseById[item.courseId]?.colorToken.resolvedTint(
+                          isDark: isDark,
+                        ) ??
                         tt.accent,
                     onTap: () => _launchForSchedule(item),
                   ),
@@ -310,9 +330,13 @@ class _HeaderActionChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: tt.surfaceElevated,
-      borderRadius: BorderRadius.circular(14),
+      color: isDark ? tt.surfaceElevated : tt.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: tt.borderSubtle),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -320,7 +344,11 @@ class _HeaderActionChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Text(
             label,
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              color: tt.textPrimary,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),
@@ -345,12 +373,15 @@ class _NextClassCard extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: tt.accent.withValues(alpha: isDark ? 0.28 : 0.20),
+        ),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isDark
-              ? [const Color(0xFF1A253B), const Color(0xFF111521)]
-              : [const Color(0xFFEFF6FF), const Color(0xFFFFFFFF)],
+              ? [const Color(0xFF23161B), const Color(0xFF15171E)]
+              : [const Color(0xFFFEF4F4), const Color(0xFFFFFFFF)],
         ),
       ),
       child: Column(
@@ -359,16 +390,16 @@ class _NextClassCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
-              color: tt.accent.withValues(alpha: 0.18),
+              color: tt.accent.withValues(alpha: isDark ? 0.20 : 0.12),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
               'NEXT',
               style: TextStyle(
-                color: tt.accentLight,
+                color: isDark ? tt.accentLight : tt.accent,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                letterSpacing: 0.6,
+                letterSpacing: 0.7,
               ),
             ),
           ),
@@ -424,7 +455,7 @@ class _NextClassCard extends StatelessWidget {
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: tt.accent,
+                      color: tt.nfc,
                       shape: BoxShape.circle,
                     ),
                     child: const Icon(
@@ -457,9 +488,13 @@ class _ScheduleSlotTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: tt.surfaceElevated,
-      borderRadius: BorderRadius.circular(18),
+      color: isDark ? tt.surfaceElevated : tt.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: tt.borderSubtle),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -487,12 +522,16 @@ class _ScheduleSlotTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       '${item.startTime} - ${item.endTime} • ${item.room}',
-                      style: TextStyle(color: tt.textSecondary, fontSize: 12),
+                      style: TextStyle(
+                        color: tt.textSecondary,
+                        fontSize: 12,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.play_arrow_rounded, color: tt.accentLight),
+              Icon(Icons.play_arrow_rounded, color: tt.nfc),
             ],
           ),
         ),
@@ -530,7 +569,7 @@ class _ImportSchedielSheetState extends State<_ImportSchedielSheet> {
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           20,
-          20,
+          6,
           20,
           MediaQuery.of(context).viewInsets.bottom + 24,
         ),
@@ -566,8 +605,9 @@ class _ImportSchedielSheetState extends State<_ImportSchedielSheet> {
                   final parsed = SchedielImportParser.parse(_ctrl.text);
                   if (parsed.items.isEmpty) {
                     if (context.mounted) {
-                      Navigator.of(context)
-                          .pop((imported: 0, skipped: parsed.skippedCount));
+                      Navigator.of(context).pop(
+                        (imported: 0, skipped: parsed.skippedCount),
+                      );
                     }
                     return;
                   }
@@ -576,17 +616,11 @@ class _ImportSchedielSheetState extends State<_ImportSchedielSheet> {
                     parsed.items,
                   );
                   if (context.mounted) {
-                    Navigator.of(context)
-                        .pop((imported: count, skipped: parsed.skippedCount));
+                    Navigator.of(context).pop(
+                      (imported: count, skipped: parsed.skippedCount),
+                    );
                   }
                 },
-                style: FilledButton.styleFrom(
-                  backgroundColor: tt.primaryActionBg,
-                  foregroundColor: tt.primaryActionFg,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
                 child: const Text('Import Classes'),
               ),
             ),
@@ -636,12 +670,11 @@ class _AddScheduleSlotSheetState extends State<_AddScheduleSlotSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tt = context.tt;
     return SafeArea(
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           20,
-          20,
+          6,
           20,
           MediaQuery.of(context).viewInsets.bottom + 24,
         ),
@@ -706,10 +739,6 @@ class _AddScheduleSlotSheetState extends State<_AddScheduleSlotSheet> {
                   );
                   if (context.mounted) Navigator.of(context).pop(true);
                 },
-                style: FilledButton.styleFrom(
-                  backgroundColor: tt.primaryActionBg,
-                  foregroundColor: tt.primaryActionFg,
-                ),
                 child: const Text('Save Slot'),
               ),
             ),

@@ -313,7 +313,9 @@ class _ScannerScreenState extends State<ScannerScreen>
         _triggerScanFeedback(success: true);
         final isLate = result.attendanceStatus == AttendanceStatus.late;
         setState(() {
-          _glowState = ScannerGlowState.scanned;
+          _glowState = isLate
+              ? ScannerGlowState.late
+              : ScannerGlowState.scanned;
           _statusLabel = isLate
               ? 'Scanned — Marked Late'
               : 'Scanned — Marked Present';
@@ -580,11 +582,8 @@ class _ScannerScreenState extends State<ScannerScreen>
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final dotColor = switch (_glowState) {
-      ScannerGlowState.waiting => ScannerGlowState.waiting.color,
-      ScannerGlowState.scanned => tt.present,
-      ScannerGlowState.error => tt.absent,
-    };
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dotColor = _glowState.resolve(tt);
 
     return Scaffold(
       body: SafeArea(
@@ -698,24 +697,43 @@ class _ScannerScreenState extends State<ScannerScreen>
                       ),
                       const SizedBox(height: 20),
                       if (_lastStudent != null)
-                        Column(
-                          children: [
-                            Text(
-                              _lastStudent!.fullName,
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                              ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark ? tt.surfaceElevated : tt.surface,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: dotColor.withValues(alpha: 0.30),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _lastStudentMeta ?? _lastStudent!.srCode,
-                              style: TextStyle(
-                                color: tt.textSecondary,
-                                fontSize: 12.5,
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                _lastStudent!.fullName,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.25,
+                                ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 2),
+                              Text(
+                                _lastStudentMeta ?? _lastStudent!.srCode,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: tt.textSecondary,
+                                  fontSize: 12.5,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         )
                       else
                         Text(

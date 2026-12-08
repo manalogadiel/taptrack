@@ -78,12 +78,13 @@ class _MainShellState extends State<MainShell> {
     }
 
     final tt = context.tt;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final picked = await showModalBottomSheet<Course>(
       context: context,
       backgroundColor: tt.surface,
       builder: (ctx) => SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,21 +100,24 @@ class _MainShellState extends State<MainShell> {
                   child: ListTile(
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(color: tt.borderSubtle),
                     ),
                     tileColor: tt.surfaceElevated,
                     leading: CircleAvatar(
-                      radius: 8,
-                      backgroundColor: c.colorToken.tintColor,
+                      radius: 6,
+                      backgroundColor: c.colorToken.resolvedTint(
+                        isDark: isDark,
+                      ),
                     ),
-                    title: Text(c.displayLabel),
+                    title: Text(
+                      c.displayLabel,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
                     subtitle: Text(
                       c.title,
                       style: TextStyle(color: tt.textSecondary, fontSize: 12),
                     ),
-                    trailing: Icon(
-                      Icons.play_arrow_rounded,
-                      color: tt.accentLight,
-                    ),
+                    trailing: Icon(Icons.play_arrow_rounded, color: tt.nfc),
                     onTap: () => Navigator.of(ctx).pop(c),
                   ),
                 ),

@@ -89,15 +89,18 @@ class ScheduleWeekGrid extends StatelessWidget {
                                 child: Text(
                                   '${h.toString().padLeft(2, '0')}:00',
                                   style: TextStyle(
-                                    color: colors.textSecondary,
-                                    fontSize: 11,
+                                    color: colors.textMuted,
+                                    fontSize: 10.5,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
                                   ),
                                 ),
                               ),
                               Expanded(
                                 child: Divider(
                                   height: 1,
-                                  color: colors.surfaceHighest,
+                                  color: colors.borderSubtle,
                                 ),
                               ),
                             ],
@@ -121,24 +124,39 @@ class ScheduleWeekGrid extends StatelessWidget {
                               message:
                                   '${event.item.courseTitle ?? event.item.courseCode}  ${event.item.startTime}',
                               child: Material(
-                                color: colors.surfaceHighest,
-                                borderRadius: BorderRadius.circular(6),
+                                color: colors.accent.withValues(
+                                  alpha:
+                                      Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? 0.22
+                                      : 0.12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(7),
+                                  side: BorderSide(
+                                    color: colors.accent.withValues(alpha: 0.35),
+                                  ),
+                                ),
                                 clipBehavior: Clip.hardEdge,
                                 child: InkWell(
                                   onTap: () => onSelect(event.item),
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 4,
-                                      vertical: 2,
+                                      vertical: 3,
                                     ),
                                     child: Text(
                                       event.item.courseCode ?? 'Class',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: colors.accentLight,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
+                                        color:
+                                            Theme.of(context).brightness ==
+                                                Brightness.dark
+                                            ? colors.accentLight
+                                            : colors.accentDeep,
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                   ),

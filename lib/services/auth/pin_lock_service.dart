@@ -82,6 +82,37 @@ class PinLockService {
 
   Future<void> clearPin() => _store.delete(_pinHashKey);
 
+  static const _failuresKey = 'taptrack.pin.failures';
+  static const _lockedUntilKey = 'taptrack.pin.locked_until';
+
+  /// Time left before another PIN attempt is allowed.
+  Future<Duration> pinLockRemaining({DateTime? now}) async {
+    final raw = await _store.read(_lockedUntilKey);
+    final until = raw == null ? null : DateTime.tryParse(raw);
+    if (until == null) return Duration.zero;
+    final left = until.difference(now ?? DateTime.now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// After 5 wrong PINs, waits 30 s, doubling per further miss (max 15 min),
+  /// so a 4-digit PIN can't be brute-forced by hand.
+  Future<void> recordPinFailure({DateTime? now}) async {
+    final failures =
+        (int.tryParse(await _store.read(_failuresKey) ?? '') ?? 0) + 1;
+    await _store.write(_failuresKey, '$failures');
+    if (failures < 5) return;
+    final seconds = (30 * (1 << (failures - 5).clamp(0, 5))).clamp(30, 900);
+    await _store.write(
+      _lockedUntilKey,
+      (now ?? DateTime.now()).add(Duration(seconds: seconds)).toIso8601String(),
+    );
+  }
+
+  Future<void> clearPinFailures() async {
+    await _store.delete(_failuresKey);
+    await _store.delete(_lockedUntilKey);
+  }
+
   Future<void> setActiveRole(AppRole role) =>
       _store.write(_activeRoleKey, role.storageValue);
 

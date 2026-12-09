@@ -53,6 +53,7 @@ class _ScannerScreenState extends State<ScannerScreen>
   bool _closingSession = false;
   bool _handlingModal = false;
   bool _busy = false;
+  Timer? _resetTimer;
 
   @override
   void initState() {
@@ -64,6 +65,7 @@ class _ScannerScreenState extends State<ScannerScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _resetTimer?.cancel();
     unawaited(widget.nfcService.stopListening());
     final camera = _camera;
     if (camera != null) {
@@ -184,11 +186,9 @@ class _ScannerScreenState extends State<ScannerScreen>
   }
 
   Future<void> _initSession() async {
-    final open = await widget.repository.getOpenSessionForCourse(
+    final session = await widget.repository.resumeOrStartSession(
       widget.course.id,
     );
-    final session =
-        open ?? await widget.repository.startSession(widget.course.id);
     if (!mounted) return;
     _session = session;
     await _refreshCounts();
@@ -236,8 +236,7 @@ class _ScannerScreenState extends State<ScannerScreen>
 
   Future<T?> _withScannerSheet<T>(Future<T?> Function() show) async {
     _handlingModal = true;
-    final pauseIosNfc =
-        !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+    final pauseIosNfc = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
     if (pauseIosNfc) await widget.nfcService.stopListening();
     if (_qrMode) await _runCamera(false);
     if (!mounted) return null;
@@ -268,17 +267,35 @@ class _ScannerScreenState extends State<ScannerScreen>
     _busy = true;
     try {
       await action();
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
+        _triggerScanFeedback(success: false);
         setState(() {
           _glowState = ScannerGlowState.error;
-          _statusLabel = 'Could not complete action';
+          _statusLabel = error is StateError
+              ? error.message
+              : 'Something went wrong. Try again.';
         });
       }
     } finally {
       _busy = false;
       _handlingModal = false;
+      _scheduleIdleReset();
     }
+  }
+
+  /// Returns the glow and status to "ready" a moment after each result, so
+  /// the next student sees a fresh prompt instead of the previous outcome.
+  void _scheduleIdleReset() {
+    _resetTimer?.cancel();
+    if (!mounted || _glowState == ScannerGlowState.waiting) return;
+    _resetTimer = Timer(const Duration(milliseconds: 2400), () {
+      if (!mounted || _busy || _closingSession) return;
+      setState(() {
+        _glowState = ScannerGlowState.waiting;
+        _statusLabel = _qrCameraRequested ? 'Scan Student QR' : _nfcStatus;
+      });
+    });
   }
 
   Future<void> _refreshCounts() async {
@@ -424,7 +441,7 @@ class _ScannerScreenState extends State<ScannerScreen>
       _triggerScanFeedback(success: false);
       setState(() {
         _glowState = ScannerGlowState.error;
-        _statusLabel = 'Invalid or expired QR token';
+        _statusLabel = 'QR expired or invalid. Check both phones’ time.';
       });
       return;
     }
@@ -472,11 +489,15 @@ class _ScannerScreenState extends State<ScannerScreen>
       fullName: details.name,
     );
     if (!mounted) return;
+    final duplicate = res.status == TapStatus.duplicate;
+    _triggerScanFeedback(success: !duplicate);
     setState(() {
       _glowState = ScannerGlowState.scanned;
-      _statusLabel = 'Added Manually';
+      _statusLabel = duplicate ? 'Already checked in' : 'Added manually';
       _lastStudent = res.student;
-      _lastStudentMeta = '${details.sr} • Manual';
+      _lastStudentMeta =
+          '${res.student?.srCode ?? details.sr} • '
+          '${duplicate ? 'Already logged' : res.attendanceStatus?.label ?? 'Manual'}';
     });
     await _refreshCounts();
   }
@@ -484,7 +505,33 @@ class _ScannerScreenState extends State<ScannerScreen>
   Future<void> _endSession() async {
     final session = _session;
     if (session == null) return;
+    final absentees = _enrolledCount - _checkedInCount;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('End session?'),
+        content: Text(
+          absentees > 0
+              ? '$absentees student${absentees == 1 ? '' : 's'} who haven’t '
+                    'checked in will be marked absent.'
+              : 'The attendance sheet will be saved.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep scanning'),
+          ),
+          FilledButton(
+            key: const Key('scanner_confirm_end_btn'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('End session'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     _closingSession = true;
+    _resetTimer?.cancel();
 
     final SessionSummary summary;
     try {
@@ -612,6 +659,8 @@ class _ScannerScreenState extends State<ScannerScreen>
                             child: Text(
                               widget.course.displayLabel,
                               textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
@@ -619,8 +668,8 @@ class _ScannerScreenState extends State<ScannerScreen>
                               ),
                             ),
                           ),
-                          SizedBox(
-                            width: 48,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 48),
                             child: Text(
                               '$_checkedInCount / $_enrolledCount',
                               textAlign: TextAlign.right,
@@ -668,12 +717,15 @@ class _ScannerScreenState extends State<ScannerScreen>
                             ),
                           ),
                           const SizedBox(width: 10),
-                          Text(
-                            _statusLabel,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: -0.2,
+                          Flexible(
+                            child: Text(
+                              _statusLabel,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.2,
+                              ),
                             ),
                           ),
                         ],
@@ -702,6 +754,9 @@ class _ScannerScreenState extends State<ScannerScreen>
                           children: [
                             Text(
                               _lastStudent!.fullName,
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
@@ -792,6 +847,21 @@ class _ManualEntrySheet extends StatefulWidget {
 class _ManualEntrySheetState extends State<_ManualEntrySheet> {
   final _srCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
+  String? _error;
+
+  void _submit() {
+    final sr = TapTrackRepository.normalizeSrCode(_srCtrl.text);
+    final name = _nameCtrl.text.trim();
+    if (!RegExp(r'^\d{2}-\d{5}$').hasMatch(sr)) {
+      setState(() => _error = 'Enter the SR code like 24-12345.');
+      return;
+    }
+    if (name.isEmpty) {
+      setState(() => _error = 'Enter the student’s full name.');
+      return;
+    }
+    Navigator.of(context).pop((sr: sr, name: name));
+  }
 
   @override
   void dispose() {
@@ -816,33 +886,34 @@ class _ManualEntrySheetState extends State<_ManualEntrySheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Manual Check-In',
+              'Manual check-in',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _srCtrl,
-              decoration: const InputDecoration(hintText: 'SR Code'),
+              autofocus: true,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(hintText: 'SR code (24-12345)'),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _nameCtrl,
-              decoration: const InputDecoration(hintText: 'Student Full Name'),
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submit(),
+              decoration: const InputDecoration(hintText: 'Student full name'),
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(_error!, style: TextStyle(color: tt.absent, fontSize: 12.5)),
+            ],
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               height: 48,
               child: FilledButton(
-                onPressed: () {
-                  if (_srCtrl.text.trim().isEmpty ||
-                      _nameCtrl.text.trim().isEmpty) {
-                    return;
-                  }
-                  Navigator.of(
-                    context,
-                  ).pop((sr: _srCtrl.text.trim(), name: _nameCtrl.text.trim()));
-                },
+                onPressed: _submit,
                 style: FilledButton.styleFrom(
                   backgroundColor: tt.primaryActionBg,
                   foregroundColor: tt.primaryActionFg,

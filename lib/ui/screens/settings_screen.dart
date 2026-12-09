@@ -139,7 +139,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
         saved.id,
         PinHasher.hashPin(pin),
       );
+      if (context.mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('PIN updated')));
+      }
     }
+  }
+
+  Future<void> _deleteAccount(BuildContext context) async {
+    final professor = widget.professor;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this account?'),
+        content: Text(
+          professor != null
+              ? 'Your course folders, schedule and attendance sheets on this phone will be deleted. This can’t be undone.'
+              : 'Your profile and saved schedule will be removed from this phone. Attendance already recorded by your professors is kept.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    if (professor != null) {
+      final saved = await widget.repository.findProfessorById(professor.id);
+      if (saved == null || !context.mounted) return;
+      final verified = await PinPromptDialog.verifyWithDialog(
+        context,
+        widget.pinLockService,
+        title: 'Enter PIN to delete',
+        verifyPin: (pin) async => PinHasher.verifyPin(pin, saved.pinHash),
+      );
+      if (!verified) return;
+    }
+    await widget.repository.deleteAccount(
+      professor != null ? AppRole.professor : AppRole.student,
+      professor?.id ?? widget.student!.id,
+    );
+    widget.onLogout();
   }
 
   Future<void> _syncSettings(BuildContext context) async {
@@ -346,6 +396,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   leading: const Icon(Icons.logout_rounded),
                   title: const Text('Log Out'),
                   onTap: widget.onLogout,
+                ),
+                ListTile(
+                  key: const Key('settings_delete_account'),
+                  leading: Icon(
+                    Icons.delete_outline_rounded,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  title: Text(
+                    'Delete Account',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                  onTap: () => _deleteAccount(context),
                 ),
               ],
             ),

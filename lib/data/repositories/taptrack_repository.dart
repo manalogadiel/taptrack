@@ -40,6 +40,13 @@ class TapTrackRepository {
     return cleaned;
   }
 
+  /// Canonical BatStateU SR code: `2412345` and ` 24-12345 ` become `24-12345`.
+  static String normalizeSrCode(String raw) {
+    final cleaned = raw.trim().toUpperCase().replaceAll(RegExp(r'\s+'), '');
+    final match = RegExp(r'^(\d{2})-?(\d{5})$').firstMatch(cleaned);
+    return match == null ? cleaned : '${match[1]}-${match[2]}';
+  }
+
   static String hashUid(String uid) =>
       sha256.convert(utf8.encode(normalizeUid(uid))).toString();
 
@@ -124,6 +131,9 @@ class TapTrackRepository {
     int graceMinutes = 15,
     String? joinCode,
   }) async {
+    if (await findCourseByCodeSection(professorId, code, section) != null) {
+      throw StateError('${code.trim()} ${section.trim()} already exists.');
+    }
     final existingCount =
         Sqflite.firstIntValue(
           await _db.rawQuery(
@@ -239,6 +249,20 @@ class TapTrackRepository {
     required String endTime,
     required String room,
   }) async {
+    if (endTime.compareTo(startTime) <= 0) {
+      throw StateError('End time must be after the start time.');
+    }
+    final clash = await _db.query(
+      'schedules',
+      columns: ['id'],
+      where:
+          'course_id = ? AND day_of_week = ? AND start_time < ? AND end_time > ? AND deleted_at IS NULL',
+      whereArgs: [courseId, dayOfWeek, endTime, startTime],
+      limit: 1,
+    );
+    if (clash.isNotEmpty) {
+      throw StateError('This class already meets at that time.');
+    }
     final now = DateTime.now();
     final nowIso = now.toIso8601String();
     final id = _uuid.v4();
@@ -268,6 +292,62 @@ class TapTrackRepository {
       createdAt: now,
       updatedAt: now,
     );
+  }
+
+  Future<void> deleteSchedule(String scheduleId) async {
+    final nowIso = DateTime.now().toIso8601String();
+    await _db.update(
+      'schedules',
+      {'deleted_at': nowIso, 'updated_at': nowIso, 'sync_status': 'pending'},
+      where: 'id = ?',
+      whereArgs: [scheduleId],
+    );
+  }
+
+  /// Soft-deletes a course folder with its schedule and sessions.
+  Future<void> deleteCourse(String courseId) => _db.transaction((txn) async {
+    final nowIso = DateTime.now().toIso8601String();
+    final values = {
+      'deleted_at': nowIso,
+      'updated_at': nowIso,
+      'sync_status': 'pending',
+    };
+    for (final table in ['schedules', 'sessions', 'enrollments']) {
+      await txn.update(
+        table,
+        values,
+        where: 'course_id = ? AND deleted_at IS NULL',
+        whereArgs: [courseId],
+      );
+    }
+    await txn.update('courses', values, where: 'id = ?', whereArgs: [courseId]);
+  });
+
+  /// Removes a saved account from this phone. A professor's folders go with
+  /// it; a student's record stays on any roster but stops being an account.
+  Future<void> deleteAccount(AppRole role, String id) async {
+    if (role == AppRole.professor) {
+      for (final course in await listCoursesByProfessor(id)) {
+        await deleteCourse(course.id);
+      }
+      final nowIso = DateTime.now().toIso8601String();
+      await _db.update(
+        'professors',
+        {'deleted_at': nowIso, 'updated_at': nowIso, 'sync_status': 'pending'},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    } else {
+      await _db.update(
+        'students',
+        {'local_account': 0},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await clearStudentScheduleCache(id);
+      await _db.delete('student_schedules', where: 'student_id = ?', whereArgs: [id]);
+    }
+    await _db.delete('profile_photos', where: 'account_id = ?', whereArgs: [id]);
   }
 
   Future<void> saveSchedules(String courseId, List<ScheduleItem> items) async {
@@ -358,70 +438,21 @@ class TapTrackRepository {
         limit: 1,
       );
       if (dup.isEmpty) {
-        await addSchedule(
-          courseId: course.id,
-          dayOfWeek: draft.dayOfWeek,
-          startTime: draft.startTime,
-          endTime: draft.endTime,
-          room: draft.room,
-        );
-        imported++;
+        try {
+          await addSchedule(
+            courseId: course.id,
+            dayOfWeek: draft.dayOfWeek,
+            startTime: draft.startTime,
+            endTime: draft.endTime,
+            room: draft.room,
+          );
+          imported++;
+        } on StateError {
+          // Overlaps an existing slot of the same class; keep the original.
+        }
       }
     }
     return imported;
-  }
-
-  Future<void> seedStarterDataIfEmpty(String professorId) async {
-    final existing = await listCoursesByProfessor(professorId);
-    if (existing.isNotEmpty) return;
-
-    final cs3103 = await createCourse(
-      professorId: professorId,
-      code: 'CS 3103',
-      section: 'Sec A',
-      title: 'Operating Systems',
-      colorToken: FolderColorToken.cobalt,
-      graceMinutes: 15,
-    );
-    final it2201 = await createCourse(
-      professorId: professorId,
-      code: 'IT 2201',
-      section: 'Sec B',
-      title: 'Networking Fundamentals',
-      colorToken: FolderColorToken.coral,
-      graceMinutes: 15,
-    );
-    final cs3201 = await createCourse(
-      professorId: professorId,
-      code: 'CS 3201',
-      section: 'Sec C',
-      title: 'Software Engineering',
-      colorToken: FolderColorToken.indigo,
-      graceMinutes: 15,
-    );
-
-    final today = DateTime.now().weekday;
-    await addSchedule(
-      courseId: cs3103.id,
-      dayOfWeek: today,
-      startTime: '08:30',
-      endTime: '10:00',
-      room: 'CICS Lab 304',
-    );
-    await addSchedule(
-      courseId: it2201.id,
-      dayOfWeek: today,
-      startTime: '13:30',
-      endTime: '15:00',
-      room: 'Heb Room 202',
-    );
-    await addSchedule(
-      courseId: cs3201.id,
-      dayOfWeek: (today % 7) + 1,
-      startTime: '10:30',
-      endTime: '12:00',
-      room: 'CICS Lab 301',
-    );
   }
 
   Future<SessionRecord> startSession(
@@ -436,7 +467,12 @@ class TapTrackRepository {
     final now = startedAt ?? DateTime.now();
     final nowIso = now.toIso8601String();
     final id = _uuid.v4();
-    final cutoff = lateCutoffMinutes ?? course.graceMinutes;
+    var cutoff = lateCutoffMinutes ?? course.graceMinutes;
+    if (lateCutoffMinutes == null) {
+      // Opened before class: the grace period starts at the scheduled time.
+      final classStart = await _upcomingClassStart(courseId, now);
+      if (classStart != null) cutoff += classStart.difference(now).inMinutes;
+    }
 
     await _db.insert('sessions', {
       'id': id,
@@ -456,6 +492,76 @@ class TapTrackRepository {
       createdAt: now,
       updatedAt: now,
     );
+  }
+
+  /// Resumes today's open session, or retires a stale one and starts fresh,
+  /// so taps never land on a session left open from an earlier day.
+  Future<SessionRecord> resumeOrStartSession(
+    String courseId, {
+    DateTime? now,
+  }) async {
+    final at = now ?? DateTime.now();
+    final open = await getOpenSessionForCourse(courseId);
+    if (open != null) {
+      final s = open.startedAt;
+      if (s.year == at.year && s.month == at.month && s.day == at.day) {
+        return open;
+      }
+      final last = Sqflite.firstIntValue(
+        await _db.rawQuery(
+          'SELECT COUNT(*) FROM attendance_logs WHERE session_id = ? AND deleted_at IS NULL',
+          [open.id],
+        ),
+      );
+      if ((last ?? 0) == 0) {
+        final nowIso = at.toIso8601String();
+        await _db.update(
+          'sessions',
+          {
+            'deleted_at': nowIso,
+            'updated_at': nowIso,
+            'sync_status': 'pending',
+          },
+          where: 'id = ?',
+          whereArgs: [open.id],
+        );
+      } else {
+        final rows = await _db.rawQuery(
+          'SELECT MAX(tapped_at) AS last FROM attendance_logs WHERE session_id = ? AND deleted_at IS NULL',
+          [open.id],
+        );
+        await closeSession(
+          open.id,
+          closedAt: DateTime.parse(rows.single['last'] as String),
+        );
+      }
+    }
+    return startSession(courseId, startedAt: at);
+  }
+
+  Future<DateTime?> _upcomingClassStart(String courseId, DateTime now) async {
+    final rows = await _db.query(
+      'schedules',
+      columns: ['start_time'],
+      where: 'course_id = ? AND day_of_week = ? AND deleted_at IS NULL',
+      whereArgs: [courseId, now.weekday],
+    );
+    DateTime? best;
+    for (final row in rows) {
+      final parts = (row['start_time'] as String).split(':');
+      if (parts.length != 2) continue;
+      final h = int.tryParse(parts[0]);
+      final m = int.tryParse(parts[1]);
+      if (h == null || m == null) continue;
+      final start = DateTime(now.year, now.month, now.day, h, m);
+      final lead = start.difference(now);
+      if (lead > Duration.zero &&
+          lead <= const Duration(hours: 1) &&
+          (best == null || start.isBefore(best))) {
+        best = start;
+      }
+    }
+    return best;
   }
 
   Future<SessionRecord?> getSession(String sessionId) async {
@@ -575,10 +681,11 @@ class TapTrackRepository {
       throw StateError('Session or course unavailable');
     }
     final normalizedUid = normalizeUid(nfcUid);
+    srCode = normalizeSrCode(srCode);
     final tapTime = at ?? DateTime.now();
     final existing = await findStudentBySrCode(srCode);
     if (existing?.nfcUid != null && existing!.nfcUid != normalizedUid) {
-      throw StateError('SR code already linked');
+      throw StateError('$srCode is already linked to another ID card.');
     }
     final student = section.trim().isNotEmpty
         ? await registerSchoolId(
@@ -590,7 +697,7 @@ class TapTrackRepository {
             nfcUid: normalizedUid,
           )
         : await _upsertStudent(
-            srCode: srCode.trim(),
+            srCode: srCode,
             fullName: fullName.trim(),
             program: program.trim(),
             nfcUid: normalizedUid,
@@ -626,7 +733,7 @@ class TapTrackRepository {
     final student =
         await findStudentBySrCode(srCode) ??
         await _upsertStudent(
-          srCode: srCode.trim(),
+          srCode: normalizeSrCode(srCode),
           fullName: fullName.trim(),
           program: program.trim(),
           now: tapTime,
@@ -646,7 +753,7 @@ class TapTrackRepository {
     required String courseId,
     required String srCode,
     required String fullName,
-    String program = 'BS Computer Science',
+    String program = '',
     AttendanceStatus? statusOverride,
     DateTime? at,
   }) async {
@@ -658,12 +765,15 @@ class TapTrackRepository {
       throw StateError('Session or course unavailable');
     }
     final tapTime = at ?? DateTime.now();
-    final student = await _upsertStudent(
-      srCode: srCode.trim(),
-      fullName: fullName.trim(),
-      program: program.trim(),
-      now: tapTime,
-    );
+    final code = normalizeSrCode(srCode);
+    final student =
+        await findStudentBySrCode(code) ??
+        await _upsertStudent(
+          srCode: code,
+          fullName: fullName.trim(),
+          program: program.trim(),
+          now: tapTime,
+        );
     return _insertAttendanceForStudent(
       session: session,
       enroll: true,
@@ -803,10 +913,37 @@ class TapTrackRepository {
     return rows.map(_mapSession).toList();
   }
 
+  /// Present / late / absent totals for every session of [courseId].
+  Future<Map<String, ({int present, int late, int absent})>> sessionCounts(
+    String courseId,
+  ) async {
+    final rows = await _db.rawQuery(
+      '''
+      SELECT l.session_id,
+        SUM(CASE WHEN l.status = 'present' THEN 1 ELSE 0 END) AS p,
+        SUM(CASE WHEN l.status = 'late' THEN 1 ELSE 0 END) AS l,
+        SUM(CASE WHEN l.status = 'absent' THEN 1 ELSE 0 END) AS a
+      FROM attendance_logs l
+      INNER JOIN sessions s ON s.id = l.session_id
+      WHERE s.course_id = ? AND l.deleted_at IS NULL AND s.deleted_at IS NULL
+      GROUP BY l.session_id
+    ''',
+      [courseId],
+    );
+    return {
+      for (final r in rows)
+        r['session_id'] as String: (
+          present: (r['p'] as int?) ?? 0,
+          late: (r['l'] as int?) ?? 0,
+          absent: (r['a'] as int?) ?? 0,
+        ),
+    };
+  }
+
   Future<List<SessionLogView>> listSessionLogs(String sessionId) async {
     final rows = await _db.rawQuery(
       '''
-      SELECT l.*, s.id AS s_id, s.sr_code, s.full_name, s.program, s.section,
+      SELECT l.*, s.id AS s_id, s.sr_code, s.full_name, s.name_parts, s.program, s.section,
              s.nfc_uid, s.nfc_uid_hash, s.created_at AS s_created_at, s.updated_at AS s_updated_at
       FROM attendance_logs l
       INNER JOIN students s ON s.id = l.student_id
@@ -836,6 +973,7 @@ class TapTrackRepository {
               program: row['program'] as String,
               nfcUid: row['nfc_uid'] as String?,
               section: row['section'] as String? ?? '',
+              nameParts: _decodeStudentName(row['name_parts'] as String?),
               nfcUidHash: row['nfc_uid_hash'] as String?,
               createdAt: DateTime.parse(row['s_created_at'] as String),
               updatedAt: DateTime.parse(row['s_updated_at'] as String),
@@ -1029,7 +1167,7 @@ class TapTrackRepository {
     final rows = await _db.query(
       'students',
       where: 'LOWER(sr_code) = LOWER(?) AND deleted_at IS NULL',
-      whereArgs: [srCode.trim()],
+      whereArgs: [normalizeSrCode(srCode)],
       limit: 1,
     );
     if (rows.isEmpty) return null;
@@ -1043,7 +1181,7 @@ class TapTrackRepository {
     final rows = await txn.query(
       'students',
       where: 'LOWER(sr_code) = LOWER(?) AND UPPER(nfc_uid) = ? AND deleted_at IS NULL',
-      whereArgs: [srCode.trim(), normalizeUid(nfcUid)],
+      whereArgs: [normalizeSrCode(srCode), normalizeUid(nfcUid)],
       limit: 2,
     );
     if (rows.length != 1) return null;
@@ -1066,7 +1204,7 @@ class TapTrackRepository {
     String? nfcUid,
   }) {
     return _upsertStudent(
-      srCode: srCode.trim(),
+      srCode: normalizeSrCode(srCode),
       fullName: fullName.trim(),
       program: program.trim(),
       nfcUid: nfcUid != null && nfcUid.trim().isNotEmpty
@@ -1086,7 +1224,7 @@ class TapTrackRepository {
     final id = _uuid.v4();
     await _db.insert('students', {
       'id': id,
-      'sr_code': srCode.trim(),
+      'sr_code': normalizeSrCode(srCode),
       'full_name': fullName.trim(),
       if (nameParts != null) 'name_parts': _encodeStudentName(nameParts),
       'program': program.trim(),
@@ -1280,7 +1418,7 @@ class TapTrackRepository {
     StudentName? nameParts,
     String? remoteRegistrationId,
   }) async {
-    final code = srCode.trim();
+    final code = normalizeSrCode(srCode);
     final name = fullName.trim();
     final subject = program.trim();
     final group = parseStudentSections(section).join(', ');
@@ -1332,7 +1470,9 @@ class TapTrackRepository {
           (localAccountId != null &&
               (existing?['id'] != localAccountId ||
                   existing?['local_account'] != 1))) {
-        throw StateError('Card or SR code already linked');
+        throw StateError(
+          'This ID card or SR code is already registered to another student.',
+        );
       }
       final studentId = existing?['id'] as String? ?? _uuid.v4();
       final changed =

@@ -314,8 +314,8 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (_uid == null) ...[
-                      const Center(child: NfcTapGuide()),
-                      const SizedBox(height: 12),
+                      const Center(child: NfcTapGuide(size: 148)),
+                      const SizedBox(height: 20),
                     ],
                     Center(
                       child: Semantics(
@@ -351,8 +351,7 @@ class _QuickRegisterSheetState extends State<QuickRegisterSheet>
                       ),
                     ),
                     if (_uid == null) ...[
-                      const SizedBox(height: 6),
-                      Center(child: PvcIdCard3D(glowState: glow)),
+                      const SizedBox(height: 8),
                       Text(
                         'Hold the school ID against the back of your phone.',
                         textAlign: TextAlign.center,

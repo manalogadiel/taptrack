@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:taptrack/data/models/models.dart';
+import 'package:taptrack/data/repositories/taptrack_repository.dart';
 
 class StudentRegistrationInput {
   StudentRegistrationInput([Student? student])
@@ -63,6 +64,10 @@ class StudentRegistrationInput {
       section,
     ].any((field) => field.isEmpty)) {
       return 'Complete the required fields.';
+    }
+    if (!RegExp(r'^\d{2}-\d{5}$')
+        .hasMatch(TapTrackRepository.normalizeSrCode(sr.text))) {
+      return 'Enter the SR code like 24-12345.';
     }
     if (parts.middleInitial.isNotEmpty &&
         !RegExp(r'^\p{L}\.$', unicode: true).hasMatch(parts.middleInitial)) {

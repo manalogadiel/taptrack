@@ -70,7 +70,10 @@ class _PdfViewerScreenState extends State<PdfViewerScreen> {
             canChangePageFormat: false,
             canChangeOrientation: false,
             canDebug: false,
-            pdfFileName: 'taptrack-${widget.session.id}.pdf',
+            pdfFileName: AttendancePdfService.fileName(
+              widget.course,
+              widget.session,
+            ),
           );
         },
       ),

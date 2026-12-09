@@ -48,13 +48,14 @@ Future<Student?> registerStudent(
       );
     }
     return student;
-  } on StateError {
+  } on StateError catch (error) {
     if (account != null && !editProfile && context.mounted) {
       final existing = await repository.findStudentByUid(data.nfcUid);
       if (context.mounted &&
           existing?.id != account.id &&
           existing?.nfcUid != null &&
-          existing?.srCode.toLowerCase() == data.srCode.toLowerCase()) {
+          existing?.srCode ==
+              TapTrackRepository.normalizeSrCode(data.srCode)) {
         final open = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
@@ -84,14 +85,16 @@ Future<Student?> registerStudent(
     }
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Card or SR code already linked')),
+        SnackBar(content: Text(error.message)),
       );
     }
     return null;
   } catch (_) {
     if (context.mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Registration failed')));
+          .showSnackBar(
+            const SnackBar(content: Text('Registration failed. Try again.')),
+          );
     }
     return null;
   }

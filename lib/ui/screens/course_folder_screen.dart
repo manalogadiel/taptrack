@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
+import 'package:taptrack/core/utils/date_labels.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/pdf/attendance_pdf_service.dart';
@@ -34,7 +35,9 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
   int _segment = 0; // 0 = Sessions, 1 = Students
   bool _loading = true;
   List<SessionRecord> _sessions = const [];
+  Map<String, ({int present, int late, int absent})> _counts = const {};
   List<Student> _students = const [];
+  String? _sharingId;
 
   @override
   void initState() {
@@ -49,9 +52,11 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
     final students = await widget.repository.listStudentsByCourse(
       widget.course.id,
     );
+    final counts = await widget.repository.sessionCounts(widget.course.id);
     if (!mounted) return;
     setState(() {
       _sessions = sessions;
+      _counts = counts;
       _students = students;
       _loading = false;
     });
@@ -60,7 +65,7 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
   Future<Uint8List?> _loadLogo() async {
     try {
       final data = await rootBundle.load('assets/images/bsu_logo.jpg');
-      return data.buffer.asUint8List();
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
     } catch (_) {
       return null;
     }
@@ -79,21 +84,77 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
       );
 
   Future<void> _shareSessionPdf(SessionRecord session) async {
-    final logs = await widget.repository.listSessionLogs(session.id);
-    final logo = await _loadLogo();
-    final path = await AttendancePdfService.saveSessionPdf(
-      course: widget.course,
-      professor: widget.professor,
-      session: session,
-      logs: logs,
-      logoBytes: logo,
-    );
-    await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(path)],
-        text: '${widget.course.displayLabel} Attendance Sheet',
+    if (_sharingId != null) return;
+    setState(() => _sharingId = session.id);
+    try {
+      final logs = await widget.repository.listSessionLogs(session.id);
+      final logo = await _loadLogo();
+      final path = await AttendancePdfService.saveSessionPdf(
+        course: widget.course,
+        professor: widget.professor,
+        session: session,
+        logs: logs,
+        logoBytes: logo,
+      );
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(path, mimeType: 'application/pdf')],
+          text:
+              '${widget.course.displayLabel} ${widget.course.section} attendance, '
+              '${shortDate(session.startedAt)}',
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Couldn’t create the PDF. Try again.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sharingId = null);
+    }
+  }
+
+  Future<void> _deleteFolder() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete ${widget.course.displayLabel}?'),
+        content: const Text(
+          'This folder, its schedule and its attendance sheets will be removed. Students stay saved for your other classes.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
+    if (confirmed != true) return;
+    await widget.repository.deleteCourse(widget.course.id);
+    widget.onRosterChanged?.call();
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _editAttendance(SessionRecord session) async {
+    final changed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _SessionAttendanceSheet(
+        repository: widget.repository,
+        session: session,
+      ),
+    );
+    if (changed == true && mounted) await _loadFolder();
   }
 
   @override
@@ -125,7 +186,12 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         Text(
-                          widget.course.title,
+                          [
+                            widget.course.section.trim(),
+                            widget.course.title.trim(),
+                          ].where((v) => v.isNotEmpty).join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: tt.textSecondary,
                             fontSize: 12,
@@ -151,6 +217,16 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                  ),
+                  PopupMenuButton<void>(
+                    key: const Key('folder_menu_btn'),
+                    icon: const Icon(Icons.more_horiz_rounded),
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        onTap: _deleteFolder,
+                        child: const Text('Delete folder'),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -229,56 +305,69 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, idx) {
         final s = _sessions[idx];
-        final d = s.startedAt;
-        final dateStr =
-            '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            color: tt.surfaceElevated,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.description_rounded,
-                size: 20,
-                color: s.isOpen ? tt.present : tt.textSecondary,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      dateStr,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
+        final c = _counts[s.id];
+        final time = s.closedAt == null
+            ? '${clockTime(s.startedAt)} · in progress'
+            : '${clockTime(s.startedAt)} – ${clockTime(s.closedAt!)}';
+        final detail = c == null
+            ? time
+            : '$time · ${c.present} present · ${c.late} late · ${c.absent} absent';
+        return Material(
+          color: tt.surfaceElevated,
+          borderRadius: BorderRadius.circular(18),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: c == null ? null : () => _editAttendance(s),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.description_rounded,
+                    size: 20,
+                    color: s.isOpen ? tt.present : tt.textSecondary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          shortDate(s.startedAt),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          detail,
+                          style: TextStyle(
+                            color: s.isOpen ? tt.present : tt.textSecondary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      s.isOpen ? 'Active Session' : 'Attendance Sheet',
-                      style: TextStyle(
-                        color: s.isOpen ? tt.present : tt.textSecondary,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    tooltip: 'Preview PDF',
+                    icon: const Icon(Icons.picture_as_pdf_rounded, size: 20),
+                    onPressed: () => _previewSessionPdf(s),
+                  ),
+                  IconButton(
+                    tooltip: 'Share PDF',
+                    icon: _sharingId == s.id
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.ios_share_rounded, size: 20),
+                    onPressed: s.isOpen ? null : () => _shareSessionPdf(s),
+                  ),
+                ],
               ),
-              IconButton(
-                tooltip: 'Preview PDF',
-                icon: const Icon(Icons.picture_as_pdf_rounded, size: 20),
-                onPressed: () => _previewSessionPdf(s),
-              ),
-              IconButton(
-                tooltip: 'Share PDF',
-                icon: const Icon(Icons.ios_share_rounded, size: 20),
-                onPressed: () => _shareSessionPdf(s),
-              ),
-            ],
+            ),
           ),
         );
       },
@@ -351,7 +440,10 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${student.srCode} • ${student.program}',
+                      [
+                        student.srCode,
+                        student.program,
+                      ].where((v) => v.trim().isNotEmpty).join(' • '),
                       style: TextStyle(color: tt.textSecondary, fontSize: 12),
                     ),
                     if (student.sections.isNotEmpty) ...[
@@ -376,6 +468,158 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Lets the professor correct a status after the fact, e.g. excuse a late
+/// arrival or mark a student who forgot their ID as present.
+class _SessionAttendanceSheet extends StatefulWidget {
+  const _SessionAttendanceSheet({
+    required this.repository,
+    required this.session,
+  });
+
+  final TapTrackRepository repository;
+  final SessionRecord session;
+
+  @override
+  State<_SessionAttendanceSheet> createState() =>
+      _SessionAttendanceSheetState();
+}
+
+class _SessionAttendanceSheetState extends State<_SessionAttendanceSheet> {
+  List<SessionLogView>? _logs;
+  bool _changed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final logs = await widget.repository.listSessionLogs(widget.session.id);
+    logs.sort(
+      (a, b) => a.student.fullName.toLowerCase().compareTo(
+        b.student.fullName.toLowerCase(),
+      ),
+    );
+    if (mounted) setState(() => _logs = logs);
+  }
+
+  Future<void> _set(SessionLogView entry, AttendanceStatus status) async {
+    if (entry.log.status == status) return;
+    await widget.repository.updateAttendanceStatus(
+      entry.student.id,
+      sessionId: widget.session.id,
+      status: status,
+    );
+    _changed = true;
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = context.tt;
+    final logs = _logs;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) Navigator.of(context).pop(_changed);
+      },
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              shortDate(widget.session.startedAt),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              'Tap a status to change it.',
+              style: TextStyle(color: tt.textSecondary, fontSize: 12.5),
+            ),
+            const SizedBox(height: 12),
+            if (logs == null)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: logs.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  itemBuilder: (context, i) {
+                    final entry = logs[i];
+                    return Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                entry.student.fullName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
+                              Text(
+                                entry.log.status == AttendanceStatus.absent
+                                    ? entry.student.srCode
+                                    : '${entry.student.srCode} · ${clockTime(entry.log.tappedAt)}',
+                                style: TextStyle(
+                                  color: tt.textSecondary,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        PopupMenuButton<AttendanceStatus>(
+                          initialValue: entry.log.status,
+                          onSelected: (status) => _set(entry, status),
+                          itemBuilder: (_) => [
+                            for (final status in AttendanceStatus.values)
+                              PopupMenuItem(
+                                value: status,
+                                child: Text(status.label),
+                              ),
+                          ],
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Text(
+                              entry.log.status.label,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: switch (entry.log.status) {
+                                  AttendanceStatus.present => tt.present,
+                                  AttendanceStatus.late => tt.late,
+                                  AttendanceStatus.absent => tt.absent,
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

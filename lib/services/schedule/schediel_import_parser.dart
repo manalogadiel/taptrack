@@ -173,16 +173,20 @@ class SchedielImportParser {
         code;
     final section =
         _firstNonEmpty(map, ['section', 'block', 'classSection']) ?? 'Sec A';
-    final start =
-        _normalizeTime(_firstNonEmpty(map, ['startTime', 'start', 'from'])) ??
-        '08:00';
-    final end =
-        _normalizeTime(_firstNonEmpty(map, ['endTime', 'end', 'to'])) ??
-        '09:30';
+    final start = _normalizeTime(
+      _firstNonEmpty(map, ['startTime', 'start', 'from']),
+    );
+    final end = _normalizeTime(_firstNonEmpty(map, ['endTime', 'end', 'to']));
     final room = _firstNonEmpty(map, ['room', 'venue', 'location']) ?? 'TBA';
     final day = _parseDay(map['dayOfWeek'] ?? map['day'] ?? map['weekday']);
 
-    if (code == null || title == null || day == null) {
+    // Never invent a meeting time: a slot without valid times is skipped.
+    if (code == null ||
+        title == null ||
+        day == null ||
+        start == null ||
+        end == null ||
+        end.compareTo(start) <= 0) {
       return null;
     }
 
@@ -226,11 +230,19 @@ class SchedielImportParser {
 
   static String? _normalizeTime(String? raw) {
     if (raw == null) return null;
-    final match = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(raw.trim());
+    final match = RegExp(
+      r'^(\d{1,2}):(\d{2})\s*([AaPp][Mm])?$',
+    ).firstMatch(raw.trim());
     if (match == null) return null;
-    final h = int.tryParse(match.group(1)!);
+    var h = int.tryParse(match.group(1)!);
     final m = int.tryParse(match.group(2)!);
-    if (h == null || m == null || h > 23 || m > 59) return null;
+    final period = match.group(3)?.toUpperCase();
+    if (h == null || m == null || m > 59) return null;
+    if (period != null) {
+      if (h < 1 || h > 12) return null;
+      h = h % 12 + (period == 'PM' ? 12 : 0);
+    }
+    if (h > 23) return null;
     return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
   }
 }

@@ -587,5 +587,128 @@ void main() {
         expect(overview[1].lateCount, 1);
       },
     );
+
+    group('publish audit fixes', () {
+      late Professor prof;
+      late Course course;
+
+      setUp(() async {
+        prof = await repo.saveProfessor(
+          name: 'Prof. Elena Santos',
+          department: 'CICS',
+          pinHash: 'salt:hash',
+        );
+        course = await repo.createCourse(
+          professorId: prof.id,
+          code: 'CS 3103',
+          section: 'Sec A',
+          title: 'Operating Systems',
+        );
+      });
+
+      test('normalizes SR codes', () {
+        expect(TapTrackRepository.normalizeSrCode(' 2412345 '), '24-12345');
+        expect(TapTrackRepository.normalizeSrCode('24-12345'), '24-12345');
+        expect(TapTrackRepository.normalizeSrCode('abc'), 'ABC');
+      });
+
+      test('rejects a duplicate course code and section', () async {
+        await expectLater(
+          repo.createCourse(
+            professorId: prof.id,
+            code: 'cs 3103',
+            section: 'sec a',
+            title: 'Again',
+          ),
+          throwsStateError,
+        );
+      });
+
+      test('manual check-in never overwrites a registered student', () async {
+        final day = DateTime(2026, 12, 8, 8);
+        final s1 = await repo.startSession(course.id, startedAt: day);
+        await repo.registerAndCheckInNfc(
+          sessionId: s1.id,
+          courseId: course.id,
+          nfcUid: '04:AA:BB:CC',
+          srCode: '24-10001',
+          fullName: 'Juan Dela Cruz',
+          program: 'BS Information Technology',
+          at: day,
+        );
+        await repo.closeSession(s1.id, closedAt: day);
+        final s2 = await repo.startSession(course.id, startedAt: day);
+        final res = await repo.recordManualCheckIn(
+          sessionId: s2.id,
+          courseId: course.id,
+          srCode: '2410001',
+          fullName: 'Typo Name',
+          at: day,
+        );
+        expect(res.status, TapStatus.checkedIn);
+        final saved = await repo.findStudentBySrCode('24-10001');
+        expect(saved!.fullName, 'Juan Dela Cruz');
+        expect(saved.program, 'BS Information Technology');
+      });
+
+      test('a session left open from yesterday is retired, not resumed', () async {
+        final yesterday = DateTime(2026, 12, 7, 8);
+        final stale = await repo.startSession(course.id, startedAt: yesterday);
+        final today = DateTime(2026, 12, 8, 8);
+        final fresh = await repo.resumeOrStartSession(course.id, now: today);
+        expect(fresh.id, isNot(stale.id));
+        expect(await repo.getSession(stale.id), isNull);
+        final again = await repo.resumeOrStartSession(course.id, now: today);
+        expect(again.id, fresh.id);
+      });
+
+      test('grace period starts at the scheduled time when opened early', () async {
+        await repo.addSchedule(
+          courseId: course.id,
+          dayOfWeek: DateTime(2026, 12, 8).weekday,
+          startTime: '08:30',
+          endTime: '10:00',
+          room: 'Lab',
+        );
+        final opened = DateTime(2026, 12, 8, 8, 10);
+        final session = await repo.startSession(course.id, startedAt: opened);
+        expect(session.lateCutoffMinutes, 35);
+      });
+
+      test('rejects backwards and overlapping class slots', () async {
+        Future<void> add(String start, String end) => repo.addSchedule(
+          courseId: course.id,
+          dayOfWeek: 1,
+          startTime: start,
+          endTime: end,
+          room: 'Lab',
+        );
+        await expectLater(add('10:00', '09:00'), throwsStateError);
+        await add('08:00', '09:30');
+        await expectLater(add('09:00', '10:00'), throwsStateError);
+        await add('09:30', '11:00');
+      });
+
+      test('deleting a folder hides its schedule and sessions', () async {
+        await repo.addSchedule(
+          courseId: course.id,
+          dayOfWeek: 1,
+          startTime: '08:00',
+          endTime: '09:00',
+          room: 'Lab',
+        );
+        await repo.startSession(course.id);
+        await repo.deleteCourse(course.id);
+        expect(await repo.listCoursesByProfessor(prof.id), isEmpty);
+        expect(await repo.listAllSchedules(prof.id), isEmpty);
+        expect(await repo.getOpenSessionForCourse(course.id), isNull);
+      });
+
+      test('deleting a professor account removes it from this phone', () async {
+        await repo.deleteAccount(AppRole.professor, prof.id);
+        expect(await repo.findProfessorById(prof.id), isNull);
+        expect(await repo.listCoursesByProfessor(prof.id), isEmpty);
+      });
+    });
   });
 }

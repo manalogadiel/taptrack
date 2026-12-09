@@ -46,7 +46,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   );
   final _profEmailCtrl = TextEditingController();
   final _profPinCtrl = TextEditingController();
-  bool _seedStarter = false;
 
   // Student fields
   final _studentInput = StudentRegistrationInput();
@@ -121,9 +120,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
               : _profEmailCtrl.text.trim(),
           pinHash: pinHash,
         );
-        if (_seedStarter) {
-          await widget.repository.seedStarterDataIfEmpty(prof.id);
-        }
         await widget.pinLockService.activateProfile(AppRole.professor, prof.id);
         if (!mounted) return;
         widget.onCompleted(AppRole.professor, prof.id);
@@ -380,20 +376,6 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
               decoration: const InputDecoration(
                 hintText: '4 digits',
                 counterText: '',
-              ),
-            ),
-            const SizedBox(height: 12),
-            Material(
-              color: tt.surfaceElevated,
-              borderRadius: BorderRadius.circular(16),
-              clipBehavior: Clip.antiAlias,
-              child: SwitchListTile(
-                value: _seedStarter,
-                onChanged: (v) => setState(() => _seedStarter = v),
-                title: const Text(
-                  'Include sample courses',
-                  style: TextStyle(fontSize: 14),
-                ),
               ),
             ),
           ] else ...[

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
+import 'package:taptrack/core/utils/date_labels.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/services/schedule/schediel_import_parser.dart';
@@ -84,19 +85,56 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       ),
     );
 
-    if (result != null && result.imported > 0) {
+    if (result == null || !mounted) return;
+    if (result.imported > 0) {
       await _loadDay();
       widget.onScheduleChanged?.call();
-      if (mounted && result.skipped > 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Imported classes (${result.skipped} entries skipped).',
-            ),
-          ),
-        );
-      }
     }
+    if (!mounted) return;
+    final imported = result.imported == 1
+        ? '1 class slot'
+        : '${result.imported} class slots';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.imported == 0
+              ? (result.skipped > 0
+                    ? 'Nothing imported. Check the pasted schedule.'
+                    : 'No new classes to import.')
+              : result.skipped > 0
+              ? 'Imported $imported (${result.skipped} skipped).'
+              : 'Imported $imported.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _removeSlot(ScheduleItem item) async {
+    final remove = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Remove ${item.courseCode ?? 'this class'}?'),
+        content: Text(
+          '${_dayFullNames[item.dayOfWeek - 1]}, '
+          '${clockFromHhmm(item.startTime)} – ${clockFromHhmm(item.endTime)} '
+          'will be removed from your schedule. Past attendance is kept.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (remove != true) return;
+    await widget.repository.deleteSchedule(item.id);
+    await _loadDay();
+    widget.onScheduleChanged?.call();
   }
 
   Future<void> _openManualAddSheet() async {
@@ -127,7 +165,30 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   @override
   Widget build(BuildContext context) {
     final tt = context.tt;
-    final dayItems = _dayItems;
+    final now = (widget.clock ?? DateTime.now)();
+    final nowMinutes = now.hour * 60 + now.minute;
+    final isToday = _selectedDay == now.weekday;
+    // On today, lead with the class that is on now or next, not one that ended.
+    final dayItems = [..._dayItems];
+    if (isToday) {
+      final lead = dayItems.indexWhere(
+        (i) => (minutesOfHhmm(i.endTime) ?? 0) > nowMinutes,
+      );
+      if (lead > 0) dayItems.insert(0, dayItems.removeAt(lead));
+    }
+    final leadStart = dayItems.isEmpty
+        ? null
+        : minutesOfHhmm(dayItems.first.startTime);
+    final leadEnd = dayItems.isEmpty
+        ? null
+        : minutesOfHhmm(dayItems.first.endTime);
+    final leadLabel = !isToday
+        ? 'First class'
+        : leadEnd != null && leadEnd <= nowMinutes
+        ? 'Ended'
+        : leadStart != null && leadStart <= nowMinutes
+        ? 'Now'
+        : 'Next';
     final courseById = {for (final c in _courses) c.id: c};
 
     return SafeArea(
@@ -261,16 +322,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Tap + Import to load from Schediel or + Add to schedule a class slot.',
+                    'Tap + Import to load from Schediel or + Add to schedule a class slot. Long-press a class to remove it.',
                     style: TextStyle(color: tt.textSecondary, fontSize: 13),
                   ),
                 ],
               ),
             )
           else ...[
-            _NextClassCard(
-              item: dayItems.first,
-              onStartTap: () => _launchForSchedule(dayItems.first),
+            GestureDetector(
+              onLongPress: () => _removeSlot(dayItems.first),
+              child: _NextClassCard(
+                item: dayItems.first,
+                label: leadLabel,
+                onStartTap: () => _launchForSchedule(dayItems.first),
+              ),
             ),
             const SizedBox(height: 16),
             if (dayItems.length > 1) ...[
@@ -292,6 +357,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                         courseById[item.courseId]?.colorToken.tintColor ??
                         tt.accent,
                     onTap: () => _launchForSchedule(item),
+                    onLongPress: () => _removeSlot(item),
                   ),
                 ),
             ],
@@ -334,9 +400,14 @@ class _HeaderActionChip extends StatelessWidget {
 }
 
 class _NextClassCard extends StatelessWidget {
-  const _NextClassCard({required this.item, required this.onStartTap});
+  const _NextClassCard({
+    required this.item,
+    required this.label,
+    required this.onStartTap,
+  });
 
   final ScheduleItem item;
+  final String label;
   final VoidCallback onStartTap;
 
   @override
@@ -361,7 +432,7 @@ class _NextClassCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Next',
+            label,
             style: TextStyle(
               color: isDark
                   ? const Color(0xFFD3E1FF)
@@ -395,7 +466,7 @@ class _NextClassCard extends StatelessWidget {
           Row(
             children: [
               Text(
-                '${item.startTime} - ${item.endTime}',
+                '${clockFromHhmm(item.startTime)} – ${clockFromHhmm(item.endTime)}',
                 style: TextStyle(
                   color: isDark
                       ? Colors.white.withValues(alpha: 0.78)
@@ -473,11 +544,13 @@ class _ScheduleSlotTile extends StatelessWidget {
     required this.item,
     required this.tint,
     required this.onTap,
+    this.onLongPress,
   });
 
   final ScheduleItem item;
   final Color tint;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -488,6 +561,7 @@ class _ScheduleSlotTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           child: Row(
@@ -511,9 +585,12 @@ class _ScheduleSlotTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      item.room.trim().isEmpty
-                          ? '${item.startTime} - ${item.endTime}'
-                          : '${item.startTime} - ${item.endTime}   ${item.room}',
+                      [
+                        '${clockFromHhmm(item.startTime)} – ${clockFromHhmm(item.endTime)}',
+                        if (item.room.trim().isNotEmpty) item.room.trim(),
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: tt.textSecondary,
                         fontSize: 12,
@@ -647,9 +724,11 @@ class _AddScheduleSlotSheet extends StatefulWidget {
 
 class _AddScheduleSlotSheetState extends State<_AddScheduleSlotSheet> {
   late Course _selectedCourse;
-  final _startCtrl = TextEditingController(text: '08:30');
-  final _endCtrl = TextEditingController(text: '10:00');
-  final _roomCtrl = TextEditingController(text: 'CICS Lab 304');
+  TimeOfDay _start = const TimeOfDay(hour: 8, minute: 0);
+  TimeOfDay _end = const TimeOfDay(hour: 9, minute: 30);
+  final _roomCtrl = TextEditingController();
+  bool _saving = false;
+  String? _error;
 
   @override
   void initState() {
@@ -659,10 +738,54 @@ class _AddScheduleSlotSheetState extends State<_AddScheduleSlotSheet> {
 
   @override
   void dispose() {
-    _startCtrl.dispose();
-    _endCtrl.dispose();
     _roomCtrl.dispose();
     super.dispose();
+  }
+
+  static String _hhmm(TimeOfDay t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _pick({required bool start}) async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: start ? _start : _end,
+    );
+    if (picked == null) return;
+    setState(() {
+      _error = null;
+      if (start) {
+        final length =
+            (_end.hour * 60 + _end.minute) - (_start.hour * 60 + _start.minute);
+        _start = picked;
+        final endMin = (picked.hour * 60 + picked.minute + (length > 0 ? length : 90))
+            .clamp(0, 23 * 60 + 59);
+        _end = TimeOfDay(hour: endMin ~/ 60, minute: endMin % 60);
+      } else {
+        _end = picked;
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.repository.addSchedule(
+        courseId: _selectedCourse.id,
+        dayOfWeek: widget.selectedDay,
+        startTime: _hhmm(_start),
+        endTime: _hhmm(_end),
+        room: _roomCtrl.text.trim().isEmpty ? 'TBA' : _roomCtrl.text.trim(),
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } on StateError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -681,7 +804,7 @@ class _AddScheduleSlotSheetState extends State<_AddScheduleSlotSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Add Class on ${widget.dayName}',
+              'Add class on ${widget.dayName}',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 12),
@@ -689,7 +812,10 @@ class _AddScheduleSlotSheetState extends State<_AddScheduleSlotSheet> {
               initialValue: _selectedCourse,
               items: [
                 for (final c in widget.courses)
-                  DropdownMenuItem(value: c, child: Text(c.displayLabel)),
+                  DropdownMenuItem(
+                    value: c,
+                    child: Text('${c.displayLabel} · ${c.section}'),
+                  ),
               ],
               onChanged: (c) {
                 if (c != null) setState(() => _selectedCourse = c);
@@ -699,18 +825,18 @@ class _AddScheduleSlotSheetState extends State<_AddScheduleSlotSheet> {
             Row(
               children: [
                 Expanded(
-                  child: TextField(
-                    controller: _startCtrl,
-                    decoration: const InputDecoration(
-                      hintText: 'Start (08:30)',
-                    ),
+                  child: OutlinedButton(
+                    key: const Key('slot_start_btn'),
+                    onPressed: () => _pick(start: true),
+                    child: Text('Starts ${_start.format(context)}'),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: TextField(
-                    controller: _endCtrl,
-                    decoration: const InputDecoration(hintText: 'End (10:00)'),
+                  child: OutlinedButton(
+                    key: const Key('slot_end_btn'),
+                    onPressed: () => _pick(start: false),
+                    child: Text('Ends ${_end.format(context)}'),
                   ),
                 ),
               ],
@@ -718,25 +844,18 @@ class _AddScheduleSlotSheetState extends State<_AddScheduleSlotSheet> {
             const SizedBox(height: 10),
             TextField(
               controller: _roomCtrl,
-              decoration: const InputDecoration(hintText: 'Room / Lab'),
+              decoration: const InputDecoration(hintText: 'Room (optional)'),
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: TextStyle(color: tt.absent, fontSize: 12.5)),
+            ],
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               height: 48,
               child: FilledButton(
-                onPressed: () async {
-                  await widget.repository.addSchedule(
-                    courseId: _selectedCourse.id,
-                    dayOfWeek: widget.selectedDay,
-                    startTime: _startCtrl.text.trim(),
-                    endTime: _endCtrl.text.trim(),
-                    room: _roomCtrl.text.trim().isEmpty
-                        ? 'TBA'
-                        : _roomCtrl.text.trim(),
-                  );
-                  if (context.mounted) Navigator.of(context).pop(true);
-                },
+                onPressed: _saving ? null : _save,
                 style: FilledButton.styleFrom(
                   backgroundColor: tt.primaryActionBg,
                   foregroundColor: tt.primaryActionFg,

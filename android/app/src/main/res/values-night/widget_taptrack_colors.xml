@@ -1,0 +1,7 @@
+<resources>
+    <color name="widget_bg_top">#1A2030</color>
+    <color name="widget_bg_bottom">#0D1017</color>
+    <color name="widget_status">#9AAFFF</color>
+    <color name="widget_title">#F1F3FD</color>
+    <color name="widget_details">#BDCAF1</color>
+</resources>

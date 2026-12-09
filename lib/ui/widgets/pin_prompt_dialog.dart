@@ -58,11 +58,27 @@ class _PinPromptDialogState extends State<PinPromptDialog> {
       _checking = true;
       _error = null;
     });
-    final ok = await (widget.verifyPin ?? widget.pinLockService.verifyPin)(pin);
+    final service = widget.pinLockService;
+    final wait = await service.pinLockRemaining();
+    if (!mounted) return;
+    if (wait > Duration.zero) {
+      setState(() {
+        _checking = false;
+        _error = 'Too many tries. Wait ${wait.inSeconds + 1}s.';
+      });
+      return;
+    }
+    final ok = await (widget.verifyPin ?? service.verifyPin)(pin);
+    if (ok) {
+      await service.clearPinFailures();
+    } else {
+      await service.recordPinFailure();
+    }
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop(true);
     } else {
+      _controller.clear();
       setState(() {
         _checking = false;
         _error = 'Incorrect 4-digit PIN';

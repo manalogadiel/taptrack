@@ -38,6 +38,7 @@ class HomeWidgetSnapshotService {
       await _channel.invokeMethod<void>(
         'publish',
         jsonEncode({
+          'signedIn': role != null,
           'professor': role == AppRole.professor,
           'items': [
             for (final item in items)

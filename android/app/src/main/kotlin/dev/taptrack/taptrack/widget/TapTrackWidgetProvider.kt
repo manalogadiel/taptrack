@@ -78,23 +78,34 @@ class TapTrackWidgetProvider : AppWidgetProvider() {
             val current = slots.filter { it.startAt <= now }.minByOrNull { it.endAt }
             val upcoming = slots.filter { it.startAt > now }.minByOrNull { it.startAt }
             val selected = current ?: upcoming
+            val signedIn = snapshot?.optBoolean("signedIn") == true
             val views = RemoteViews(context.packageName, R.layout.widget_taptrack_schedule)
             views.setOnClickPendingIntent(R.id.widget_root, open(context, null, 0))
-            views.setTextViewText(R.id.widget_status, context.getString(
-                if (current == null) R.string.widget_next else R.string.widget_now))
-            views.setTextViewText(R.id.widget_title,
-                selected?.item?.optString("label") ?: context.getString(R.string.widget_no_classes))
-            val metadata = selected?.let {
-                val day = if (it.daysAway == 0) "" else
-                    android.text.format.DateFormat.format("EEE", it.startAt).toString()
-                val time = it.item.optString("start") + "-" + it.item.optString("end")
-                listOf(day, it.item.optString("section"), time, it.item.optString("room"))
-                    .filter(String::isNotBlank).joinToString("  /  ")
-            }.orEmpty()
-            views.setTextViewText(R.id.widget_details, metadata)
-            views.setViewVisibility(R.id.widget_details, if (metadata.isEmpty()) View.GONE else View.VISIBLE)
+            val (status, title, details) = when {
+                selected != null -> Triple(
+                    context.getString(if (current != null) R.string.widget_now else R.string.widget_next),
+                    selected.item.optString("label"),
+                    describe(context, selected),
+                )
+                signedIn -> Triple(
+                    context.getString(R.string.widget_brand),
+                    context.getString(R.string.widget_no_classes),
+                    context.getString(R.string.widget_no_classes_hint),
+                )
+                else -> Triple(
+                    context.getString(R.string.widget_brand),
+                    context.getString(R.string.widget_open_app),
+                    context.getString(R.string.widget_sign_in),
+                )
+            }
+            views.setTextViewText(R.id.widget_status, status)
+            views.setTextViewText(R.id.widget_title, title)
+            views.setTextViewText(R.id.widget_details, details)
+            views.setViewVisibility(R.id.widget_details, if (details.isEmpty()) View.GONE else View.VISIBLE)
             val courseId = selected?.item?.optString("courseId").orEmpty()
-            val canScan = snapshot?.optBoolean("professor") == true && courseId.isNotBlank()
+            // Scanning only makes sense for a professor's class on today's date.
+            val canScan = snapshot?.optBoolean("professor") == true &&
+                courseId.isNotBlank() && selected?.daysAway == 0
             views.setViewVisibility(R.id.widget_scan, if (canScan) View.VISIBLE else View.GONE)
             if (canScan) {
                 val link = Uri.Builder().scheme("taptrack").authority("scan")
@@ -107,6 +118,23 @@ class TapTrackWidgetProvider : AppWidgetProvider() {
             val pending = refreshIntent(context)
             if (next == null) alarm.cancel(pending)
             else alarm.setWindow(AlarmManager.RTC, next, 10 * 60 * 1000L, pending)
+        }
+
+        // `Tomorrow · CS-3101 · 1:30 PM – 3:00 PM · Lab 304`, in the phone's 12/24-hour style.
+        private fun describe(context: Context, slot: Slot): String {
+            val clock = android.text.format.DateFormat.getTimeFormat(context)
+            val day = when (slot.daysAway) {
+                0 -> ""
+                1 -> context.getString(R.string.widget_tomorrow)
+                in 2..6 -> android.text.format.DateFormat.format("EEEE", slot.startAt).toString()
+                // A week out, a bare weekday would read as today's.
+                else -> android.text.format.DateFormat.format("EEE, MMM d", slot.startAt).toString()
+            }
+            val time = clock.format(java.util.Date(slot.startAt)) + " – " +
+                clock.format(java.util.Date(slot.endAt))
+            val room = slot.item.optString("room").takeUnless { it.equals("TBA", true) }.orEmpty()
+            return listOf(day, slot.item.optString("section"), time, room)
+                .filter(String::isNotBlank).joinToString(" · ")
         }
 
         private fun refreshIntent(context: Context) = PendingIntent.getBroadcast(

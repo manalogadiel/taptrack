@@ -1,0 +1,24 @@
+<!-- TapTrack mark: a lanyard student ID sending a tap signal. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Drawn on the 100-unit logo grid; 0.72 scale keeps it inside the safe zone. -->
+    <group android:translateX="18" android:translateY="18" android:scaleX="0.72" android:scaleY="0.72">
+        <group android:translateX="-3">
+            <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.7"
+                android:pathData="M47,18 H53 A3,3 0 0 1 56,21 V26 A3,3 0 0 1 53,29 H47 A3,3 0 0 1 44,26 V21 A3,3 0 0 1 47,18 Z" />
+            <path android:fillColor="#FFFFFFFF"
+                android:pathData="M38,26 H62 A8,8 0 0 1 70,34 V74 A8,8 0 0 1 62,82 H38 A8,8 0 0 1 30,74 V34 A8,8 0 0 1 38,26 Z" />
+            <path android:fillColor="#FFFF490F" android:fillAlpha="0.5"
+                android:pathData="M45.75,31 H54.25 A1.75,1.75 0 0 1 56,32.75 V32.75 A1.75,1.75 0 0 1 54.25,34.5 H45.75 A1.75,1.75 0 0 1 44,32.75 V32.75 A1.75,1.75 0 0 1 45.75,31 Z" />
+            <path android:fillColor="#FFFF6A2B"
+                android:pathData="M42,49 A8,8 0 1 0 58,49 A8,8 0 1 0 42,49 Z" />
+            <path android:fillColor="#FFFF6A2B" android:fillAlpha="0.45"
+                android:pathData="M41,62 H59 A2,2 0 0 1 61,64 V64 A2,2 0 0 1 59,66 H41 A2,2 0 0 1 39,64 V64 A2,2 0 0 1 41,62 Z" />
+            <path android:fillColor="#FFFF6A2B" android:fillAlpha="0.3"
+                android:pathData="M44,69 H56 A2,2 0 0 1 58,71 V71 A2,2 0 0 1 56,73 H44 A2,2 0 0 1 42,71 V71 A2,2 0 0 1 44,69 Z" />
+            <path android:strokeColor="#FFFFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
+                android:pathData="M76.1,48.9 A8,8 0 0 1 76.1,59.1 M80.7,45 A14,14 0 0 1 80.7,63" />
+        </group>
+    </group>
+</vector>

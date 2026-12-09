@@ -1,7 +1,13 @@
 <resources>
     <string name="widget_name">TapTrack Schedule</string>
+    <string name="widget_description">Your current or next class, with one-tap attendance.</string>
+    <string name="widget_brand">TapTrack</string>
     <string name="widget_now">Now</string>
     <string name="widget_next">Next class</string>
-    <string name="widget_no_classes">No classes</string>
+    <string name="widget_tomorrow">Tomorrow</string>
+    <string name="widget_open_app">Open TapTrack</string>
+    <string name="widget_sign_in">Sign in to see your classes.</string>
+    <string name="widget_no_classes">No upcoming classes</string>
+    <string name="widget_no_classes_hint">Add classes in Schedule.</string>
     <string name="widget_scan">Scan attendance</string>
 </resources>

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:taptrack/core/theme/app_theme.dart';
+import 'package:taptrack/core/utils/date_labels.dart';
 import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/ui/screens/course_folder_screen.dart';
@@ -185,6 +186,15 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
             const SizedBox(height: 20),
+            Text(
+              longDate(now),
+              style: TextStyle(
+                color: tt.textSecondary,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 2),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -259,7 +269,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       controller: _searchCtrl,
                       onChanged: (v) => setState(() => _query = v),
                       decoration: const InputDecoration(
-                        hintText: 'Search courses, SR code, PDFs',
+                        hintText: 'Search courses',
                         filled: false,
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
@@ -397,19 +407,26 @@ class _CourseFolderCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: subtitleColor,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.4,
+                    color: titleColor,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${summary.pdfCount} PDFs',
+                  [
+                    if (course.section.trim().isNotEmpty) course.section.trim(),
+                    summary.pdfCount == 1
+                        ? '1 sheet'
+                        : '${summary.pdfCount} sheets',
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.4,
-                    color: titleColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: subtitleColor,
                   ),
                 ),
               ],
@@ -554,8 +571,7 @@ class _OverviewEntry {
 
   String get title => row.courseCode;
 
-  int get totalChecked =>
-      row.presentCount + row.lateCount + row.absentCount;
+  int get totalChecked => row.presentCount + row.lateCount + row.absentCount;
 
   factory _OverviewEntry.from({
     required CourseOverviewRow row,
@@ -622,9 +638,8 @@ class _OverviewEntry {
       final min = int.parse(m24[2]!);
       return (h < 24 && min < 60) ? h * 60 + min : null;
     }
-    final m12 = RegExp(
-      r'^(\d{1,2}):(\d{2})\s*([AaPp][Mm])$',
-    ).firstMatch(trimmed);
+    final m12 = RegExp(r'^(\d{1,2}):(\d{2})\s*([AaPp][Mm])$')
+        .firstMatch(trimmed);
     if (m12 != null) {
       var h = int.parse(m12[1]!);
       final min = int.parse(m12[2]!);
@@ -685,9 +700,8 @@ class _TodayOverviewDeckState extends State<_TodayOverviewDeck> {
     final newIds = [for (final e in widget.entries) e.row.courseId];
     final listChanged =
         oldIds.length != newIds.length ||
-        [
-          for (var i = 0; i < oldIds.length; i++) oldIds[i] == newIds[i],
-        ].contains(false);
+        [for (var i = 0; i < oldIds.length; i++) oldIds[i] == newIds[i]]
+            .contains(false);
     final autoFocus = _defaultFocusIndex(widget.entries);
     final timePhaseChanged = autoFocus != _lastAutoFocusIndex;
 
@@ -839,14 +853,16 @@ class _FocusedOverviewCard extends StatelessWidget {
                     ),
                     if (entry.room != null) ...[
                       const SizedBox(width: 8),
-                      Text(
-                        entry.room!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: secondaryInk,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                      Flexible(
+                        child: Text(
+                          entry.room!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: secondaryInk,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                     ],
@@ -872,6 +888,17 @@ class _FocusedOverviewCard extends StatelessWidget {
                     letterSpacing: -0.35,
                   ),
                 ),
+                if (entry.row.section.trim().isNotEmpty)
+                  Text(
+                    entry.row.section.trim(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: secondaryInk,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 if (isFinished || entry.totalChecked > 0) ...[
                   const SizedBox(height: 8),
                   _AttendanceCountsStrip(
@@ -1047,6 +1074,34 @@ class _CreateCourseSheetState extends State<_CreateCourseSheet> {
   final _secCtrl = TextEditingController(text: 'Sec A');
   final _titleCtrl = TextEditingController();
   late FolderColorToken _selectedColor;
+  bool _saving = false;
+  String? _error;
+
+  Future<void> _create() async {
+    if (_saving) return;
+    if (_codeCtrl.text.trim().isEmpty || _titleCtrl.text.trim().isEmpty) {
+      setState(() => _error = 'Enter the course code and title.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.repository.createCourse(
+        professorId: widget.professorId,
+        code: _codeCtrl.text,
+        section: _secCtrl.text.trim().isEmpty ? 'Sec A' : _secCtrl.text,
+        title: _titleCtrl.text,
+        colorToken: _selectedColor,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } on StateError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
 
   @override
   void initState() {
@@ -1079,27 +1134,28 @@ class _CreateCourseSheetState extends State<_CreateCourseSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'New Course Folder',
+              'New course folder',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 14),
             TextField(
               controller: _codeCtrl,
               decoration: const InputDecoration(
-                hintText: 'Course Code (e.g. CS 3103)',
+                hintText: 'Course code (e.g. CS 3103)',
               ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _secCtrl,
               decoration: const InputDecoration(
-                hintText: 'Section (e.g. Sec A)',
+                hintText: 'Section (e.g. CS-3101)',
               ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _titleCtrl,
-              decoration: const InputDecoration(hintText: 'Course Title'),
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(hintText: 'Course title'),
             ),
             const SizedBox(height: 14),
             Row(
@@ -1131,27 +1187,16 @@ class _CreateCourseSheetState extends State<_CreateCourseSheet> {
                   ),
               ],
             ),
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: TextStyle(color: tt.absent, fontSize: 12.5)),
+            ],
             const SizedBox(height: 18),
             SizedBox(
               width: double.infinity,
               height: 48,
               child: FilledButton(
-                onPressed: () async {
-                  if (_codeCtrl.text.trim().isEmpty ||
-                      _titleCtrl.text.trim().isEmpty) {
-                    return;
-                  }
-                  await widget.repository.createCourse(
-                    professorId: widget.professorId,
-                    code: _codeCtrl.text,
-                    section: _secCtrl.text.trim().isEmpty
-                        ? 'Sec A'
-                        : _secCtrl.text,
-                    title: _titleCtrl.text,
-                    colorToken: _selectedColor,
-                  );
-                  if (context.mounted) Navigator.of(context).pop(true);
-                },
+                onPressed: _saving ? null : _create,
                 style: FilledButton.styleFrom(
                   backgroundColor: tt.primaryActionBg,
                   foregroundColor: tt.primaryActionFg,

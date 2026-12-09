@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:taptrack/core/utils/date_labels.dart';
 import 'package:taptrack/data/models/models.dart';
 
 /// Builds and persists official A4 attendance summary PDFs for closed sessions.
@@ -33,16 +34,45 @@ class AttendancePdfService {
         .length;
 
     final sortedLogs = [...included]
-      ..sort((a, b) => a.student.fullName.compareTo(b.student.fullName));
+      ..sort(
+        (a, b) =>
+            _sheetName(a.student)
+                .toLowerCase()
+                .compareTo(_sheetName(b.student).toLowerCase()),
+      );
 
-    final dateLabel = _formatDate(session.startedAt);
+    final dateLabel = longDate(session.startedAt);
     final timeRange =
-        '${_formatClock(session.startedAt)} - ${session.closedAt != null ? _formatClock(session.closedAt!) : "Active"}';
+        '${clockTime(session.startedAt)} - ${session.closedAt != null ? clockTime(session.closedAt!) : 'in progress'}';
+    final generated = DateTime.now();
+    final department = professor.department.trim();
 
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(32),
+        footer: (context) => pw.Container(
+          margin: const pw.EdgeInsets.only(top: 12),
+          child: pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Text(
+                'Generated ${shortDate(generated)}, ${clockTime(generated)} with TapTrack',
+                style: const pw.TextStyle(
+                  fontSize: 7.5,
+                  color: PdfColors.grey600,
+                ),
+              ),
+              pw.Text(
+                'Page ${context.pageNumber} of ${context.pagesCount}',
+                style: const pw.TextStyle(
+                  fontSize: 7.5,
+                  color: PdfColors.grey600,
+                ),
+              ),
+            ],
+          ),
+        ),
         build: (context) => [
           pw.Container(
             padding: const pw.EdgeInsets.only(bottom: 12),
@@ -92,7 +122,9 @@ class AttendancePdfService {
                         ),
                       ),
                       pw.Text(
-                        'ATTENDANCE SHEET | ${professor.department}',
+                        department.isEmpty
+                            ? 'ATTENDANCE SHEET'
+                            : _latin('ATTENDANCE SHEET  |  $department'),
                         style: const pw.TextStyle(
                           fontSize: 9,
                           color: PdfColors.grey700,
@@ -105,7 +137,7 @@ class AttendancePdfService {
                   crossAxisAlignment: pw.CrossAxisAlignment.end,
                   children: [
                     pw.Text(
-                      '${course.code} - ${course.section}',
+                      _latin('${course.code} - ${course.section}'),
                       style: pw.TextStyle(
                         fontSize: 11,
                         fontWeight: pw.FontWeight.bold,
@@ -126,28 +158,34 @@ class AttendancePdfService {
           pw.SizedBox(height: 14),
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: pw.CrossAxisAlignment.end,
             children: [
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(
-                    course.title,
-                    style: pw.TextStyle(
-                      fontSize: 11,
-                      fontWeight: pw.FontWeight.bold,
+              pw.Expanded(
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      _latin(course.title),
+                      style: pw.TextStyle(
+                        fontSize: 11,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  pw.Text(
-                    'Instructor: ${professor.name}  |  Window: $timeRange',
-                    style: const pw.TextStyle(
-                      fontSize: 9,
-                      color: PdfColors.grey700,
+                    pw.Text(
+                      _latin(
+                        'Instructor: ${professor.name}  |  Time: $timeRange',
+                      ),
+                      style: const pw.TextStyle(
+                        fontSize: 9,
+                        color: PdfColors.grey700,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              pw.SizedBox(width: 12),
               pw.Text(
-                'Present: $presentCount   Late: $lateCount   Absent: $absentCount',
+                'Present $presentCount   Late $lateCount   Absent $absentCount   Total ${included.length}',
                 style: pw.TextStyle(
                   fontSize: 10,
                   fontWeight: pw.FontWeight.bold,
@@ -186,6 +224,14 @@ class AttendancePdfService {
                 horizontal: 6,
                 vertical: 5,
               ),
+              columnWidths: const {
+                0: pw.FixedColumnWidth(24),
+                1: pw.FixedColumnWidth(64),
+                2: pw.FlexColumnWidth(),
+                3: pw.FixedColumnWidth(48),
+                4: pw.FixedColumnWidth(58),
+                5: pw.FixedColumnWidth(50),
+              },
               headers: const [
                 '#',
                 'SR Code',
@@ -196,21 +242,31 @@ class AttendancePdfService {
               ],
               data: [
                 for (var i = 0; i < sortedLogs.length; i++)
-                  [
-                    '${i + 1}',
-                    sortedLogs[i].student.srCode,
-                    sortedLogs[i].student.fullName,
-                    sortedLogs[i].log.method.label,
-                    _formatClock(sortedLogs[i].log.tappedAt),
-                    sortedLogs[i].log.status.label,
-                  ],
+                  if (sortedLogs[i].log.status == AttendanceStatus.absent)
+                    [
+                      '${i + 1}',
+                      sortedLogs[i].student.srCode,
+                      _latin(_sheetName(sortedLogs[i].student)),
+                      '-',
+                      '-',
+                      sortedLogs[i].log.status.label,
+                    ]
+                  else
+                    [
+                      '${i + 1}',
+                      sortedLogs[i].student.srCode,
+                      _latin(_sheetName(sortedLogs[i].student)),
+                      sortedLogs[i].log.method.label,
+                      clockTime(sortedLogs[i].log.tappedAt),
+                      sortedLogs[i].log.status.label,
+                    ],
               ],
             ),
           pw.SizedBox(height: 28),
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              _signatureBlock('Instructor Signature', professor.name),
+              _signatureBlock('Instructor Signature', _latin(professor.name)),
               _signatureBlock('Noted By', 'Department Chairperson'),
             ],
           ),
@@ -233,15 +289,7 @@ class AttendancePdfService {
     final reportsDir = Directory(p.join(baseDir.path, 'reports'));
     await reportsDir.create(recursive: true);
 
-    final safeCode = course.code.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
-    final safeDate = _formatDate(session.startedAt);
-    final shortId = session.id.length >= 6
-        ? session.id.substring(0, 6)
-        : session.id;
-    final filePath = p.join(
-      reportsDir.path,
-      '${safeCode}_${safeDate}_$shortId.pdf',
-    );
+    final filePath = p.join(reportsDir.path, fileName(course, session));
 
     final bytes = await buildAttendancePdfBytes(
       course: course,
@@ -272,15 +320,46 @@ class AttendancePdfService {
     );
   }
 
-  static String _formatDate(DateTime dt) =>
-      '${dt.year.toString().padLeft(4, '0')}-'
-      '${dt.month.toString().padLeft(2, '0')}-'
-      '${dt.day.toString().padLeft(2, '0')}';
+  /// `CS_3103_Sec_A_2026-12-08_0830.pdf`
+  static String fileName(Course course, SessionRecord session) {
+    String safe(String v) => v
+        .trim()
+        .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final t = session.startedAt;
+    final hhmm =
+        '${t.hour.toString().padLeft(2, '0')}${t.minute.toString().padLeft(2, '0')}';
+    final section = safe(course.section);
+    final stem = [
+      safe(course.code),
+      if (section.isNotEmpty) section,
+      isoDate(t),
+      hhmm,
+    ].join('_');
+    return '$stem.pdf';
+  }
 
-  static String _formatClock(DateTime dt) {
-    final h = dt.hour == 0 ? 12 : (dt.hour > 12 ? dt.hour - 12 : dt.hour);
-    final m = dt.minute.toString().padLeft(2, '0');
-    final suffix = dt.hour >= 12 ? 'PM' : 'AM';
-    return '$h:$m $suffix';
+  /// The built-in PDF font is Latin-1 only; map common typography and drop
+  /// anything else so a name like `D’Angelo` never breaks the export.
+  static String _latin(String value) => String.fromCharCodes(
+    value
+        .replaceAll(RegExp('[‘’]'), "'")
+        .replaceAll(RegExp('[“”]'), '"')
+        .replaceAll(RegExp('[–—]'), '-')
+        .runes
+        .map((r) => r <= 0xFF ? r : 0x3F),
+  );
+
+  /// Sheet order and display: `Dela Cruz, Juan A.` when the name parts are
+  /// known; otherwise the name as entered.
+  static String _sheetName(Student student) {
+    final parts = student.nameParts;
+    if (parts == null || parts.last.isEmpty) return student.fullName;
+    final given = [
+      parts.first,
+      parts.middleInitial,
+    ].where((v) => v.isNotEmpty).join(' ');
+    final suffix = parts.suffix.isEmpty ? '' : ' ${parts.suffix}';
+    return '${parts.last}$suffix, $given';
   }
 }

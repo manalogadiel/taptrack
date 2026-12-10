@@ -137,7 +137,7 @@ class AttendancePdfService {
                   crossAxisAlignment: pw.CrossAxisAlignment.end,
                   children: [
                     pw.Text(
-                      _latin('${course.code} - ${course.section}'),
+                      _latin(course.code),
                       style: pw.TextStyle(
                         fontSize: 11,
                         fontWeight: pw.FontWeight.bold,
@@ -320,7 +320,7 @@ class AttendancePdfService {
     );
   }
 
-  /// `CS_3103_Sec_A_2026-12-08_0830.pdf`
+  /// `CS_3103_2026-12-08_0830.pdf`
   static String fileName(Course course, SessionRecord session) {
     String safe(String v) => v
         .trim()
@@ -329,10 +329,8 @@ class AttendancePdfService {
     final t = session.startedAt;
     final hhmm =
         '${t.hour.toString().padLeft(2, '0')}${t.minute.toString().padLeft(2, '0')}';
-    final section = safe(course.section);
     final stem = [
       safe(course.code),
-      if (section.isNotEmpty) section,
       isoDate(t),
       hhmm,
     ].join('_');

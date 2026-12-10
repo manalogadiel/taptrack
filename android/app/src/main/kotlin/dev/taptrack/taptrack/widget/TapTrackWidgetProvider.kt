@@ -133,7 +133,7 @@ class TapTrackWidgetProvider : AppWidgetProvider() {
             val time = clock.format(java.util.Date(slot.startAt)) + " – " +
                 clock.format(java.util.Date(slot.endAt))
             val room = slot.item.optString("room").takeUnless { it.equals("TBA", true) }.orEmpty()
-            return listOf(day, slot.item.optString("section"), time, room)
+            return listOf(day, time, room)
                 .filter(String::isNotBlank).joinToString(" · ")
         }
 

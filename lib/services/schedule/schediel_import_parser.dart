@@ -153,7 +153,7 @@ class SchedielImportParser {
       for (final day in days)
         SchedielDraft(
           courseCode: title.trim(),
-          section: 'Sec A',
+          section: '',
           courseTitle: title.trim(),
           dayOfWeek: day,
           startTime: startTime,
@@ -172,7 +172,7 @@ class SchedielImportParser {
         _firstNonEmpty(map, ['title', 'courseTitle', 'name', 'subject']) ??
         code;
     final section =
-        _firstNonEmpty(map, ['section', 'block', 'classSection']) ?? 'Sec A';
+        _firstNonEmpty(map, ['section', 'block', 'classSection']) ?? '';
     final start = _normalizeTime(
       _firstNonEmpty(map, ['startTime', 'start', 'from']),
     );

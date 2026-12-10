@@ -45,7 +45,7 @@ class HomeWidgetSnapshotService {
               {
                 'courseId': item.courseId,
                 'label': item.courseCode ?? item.courseTitle ?? 'Class',
-                'section': item.courseSection ?? '',
+                'section': '',
                 'day': item.dayOfWeek,
                 'start': item.startTime,
                 'end': item.endTime,

@@ -33,10 +33,13 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  static const _collapsedFolderLimit = 6;
+
   final _searchCtrl = TextEditingController();
   Timer? _clockTimer;
   String _query = '';
   bool _loading = true;
+  bool _showAllFolders = false;
   List<CourseFolderSummary> _folders = const [];
   List<CourseOverviewRow> _overview = const [];
   List<ScheduleItem> _todaySchedules = const [];
@@ -295,9 +298,16 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            if (!_loading)
+            if (!_loading) ...[
               LayoutBuilder(
                 builder: (context, constraints) {
+                  final canCollapseFolders =
+                      q.isEmpty &&
+                      visibleFolders.length > _collapsedFolderLimit;
+                  final shownFolders = canCollapseFolders && !_showAllFolders
+                      ? visibleFolders.take(_collapsedFolderLimit).toList()
+                      : visibleFolders;
+                  final showAddTile = !canCollapseFolders || _showAllFolders;
                   final textScale = MediaQuery.textScalerOf(context);
                   final minHeight = 74 + textScale.scale(36);
                   final tileHeight = ((constraints.maxWidth - 12) / 2 / 1.28)
@@ -305,7 +315,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   return GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    itemCount: visibleFolders.length + 1,
+                    itemCount: shownFolders.length + (showAddTile ? 1 : 0),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       mainAxisSpacing: 12,
@@ -313,10 +323,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       mainAxisExtent: tileHeight,
                     ),
                     itemBuilder: (context, index) {
-                      if (index == visibleFolders.length) {
+                      if (index == shownFolders.length) {
                         return _AddCourseTile(onTap: _openCreateCourseSheet);
                       }
-                      final summary = visibleFolders[index];
+                      final summary = shownFolders[index];
                       return _CourseFolderCard(
                         summary: summary,
                         isDark: isDark,
@@ -326,6 +336,47 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 },
               ),
+              if (q.isEmpty &&
+                  visibleFolders.length > _collapsedFolderLimit) ...[
+                const SizedBox(height: 12),
+                Material(
+                  color: isDark ? tt.surfaceElevated : tt.surface,
+                  borderRadius: BorderRadius.circular(999),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    key: const Key('home_toggle_folders_btn'),
+                    onTap: () =>
+                        setState(() => _showAllFolders = !_showAllFolders),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            _showAllFolders
+                                ? 'Show less'
+                                : 'Show all (${visibleFolders.length})',
+                            style: TextStyle(
+                              color: tt.textPrimary,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            _showAllFolders
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            size: 18,
+                            color: tt.textSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ],
         ),
       ),
@@ -415,12 +466,9 @@ class _CourseFolderCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  [
-                    if (course.section.trim().isNotEmpty) course.section.trim(),
-                    summary.pdfCount == 1
-                        ? '1 sheet'
-                        : '${summary.pdfCount} sheets',
-                  ].join(' · '),
+                  summary.pdfCount == 1
+                      ? '1 sheet'
+                      : '${summary.pdfCount} sheets',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -888,17 +936,6 @@ class _FocusedOverviewCard extends StatelessWidget {
                     letterSpacing: -0.35,
                   ),
                 ),
-                if (entry.row.section.trim().isNotEmpty)
-                  Text(
-                    entry.row.section.trim(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: secondaryInk,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
                 if (isFinished || entry.totalChecked > 0) ...[
                   const SizedBox(height: 8),
                   _AttendanceCountsStrip(
@@ -1071,7 +1108,6 @@ class _CreateCourseSheet extends StatefulWidget {
 
 class _CreateCourseSheetState extends State<_CreateCourseSheet> {
   final _codeCtrl = TextEditingController();
-  final _secCtrl = TextEditingController(text: 'Sec A');
   final _titleCtrl = TextEditingController();
   late FolderColorToken _selectedColor;
   bool _saving = false;
@@ -1091,7 +1127,7 @@ class _CreateCourseSheetState extends State<_CreateCourseSheet> {
       await widget.repository.createCourse(
         professorId: widget.professorId,
         code: _codeCtrl.text,
-        section: _secCtrl.text.trim().isEmpty ? 'Sec A' : _secCtrl.text,
+        section: '',
         title: _titleCtrl.text,
         colorToken: _selectedColor,
       );
@@ -1113,7 +1149,6 @@ class _CreateCourseSheetState extends State<_CreateCourseSheet> {
   @override
   void dispose() {
     _codeCtrl.dispose();
-    _secCtrl.dispose();
     _titleCtrl.dispose();
     super.dispose();
   }
@@ -1142,13 +1177,6 @@ class _CreateCourseSheetState extends State<_CreateCourseSheet> {
               controller: _codeCtrl,
               decoration: const InputDecoration(
                 hintText: 'Course code (e.g. CS 3103)',
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _secCtrl,
-              decoration: const InputDecoration(
-                hintText: 'Section (e.g. CS-3101)',
               ),
             ),
             const SizedBox(height: 10),

@@ -814,7 +814,7 @@ class _AddScheduleSlotSheetState extends State<_AddScheduleSlotSheet> {
                 for (final c in widget.courses)
                   DropdownMenuItem(
                     value: c,
-                    child: Text('${c.displayLabel} · ${c.section}'),
+                    child: Text(c.displayLabel),
                   ),
               ],
               onChanged: (c) {

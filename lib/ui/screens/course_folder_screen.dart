@@ -100,7 +100,7 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
         ShareParams(
           files: [XFile(path, mimeType: 'application/pdf')],
           text:
-              '${widget.course.displayLabel} ${widget.course.section} attendance, '
+              '${widget.course.displayLabel} attendance, '
               '${shortDate(session.startedAt)}',
         ),
       );
@@ -186,10 +186,7 @@ class _CourseFolderScreenState extends State<CourseFolderScreen> {
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                         Text(
-                          [
-                            widget.course.section.trim(),
-                            widget.course.title.trim(),
-                          ].where((v) => v.isNotEmpty).join(' · '),
+                          widget.course.title.trim(),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

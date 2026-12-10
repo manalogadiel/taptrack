@@ -127,6 +127,62 @@ void main() {
     );
 
     testWidgets(
+      'HomeScreen caps visible Course Folders at 6 with Show all / Show less toggle',
+      (tester) async {
+        tester.view.physicalSize = const Size(1080, 2400);
+        tester.view.devicePixelRatio = 2.0;
+        addTearDown(tester.view.reset);
+
+        for (var i = 1; i <= 8; i++) {
+          await repo.createCourse(
+            professorId: prof.id,
+            code: 'CS 100$i',
+            section: '',
+            title: 'Course $i',
+          );
+        }
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.dark(),
+            home: Scaffold(
+              body: HomeScreen(
+                repository: repo,
+                professor: prof,
+                onCoursesChanged: () {},
+                onStartAttendance: (_) async {},
+                todayClock: () => DateTime(2026, 12, 10, 9, 0),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Show all (8)'), findsOneWidget);
+        expect(find.text('Add New'), findsNothing);
+        expect(find.text('CS 1008'), findsNothing);
+
+        final toggle = find.byKey(const Key('home_toggle_folders_btn'));
+        await tester.ensureVisible(toggle);
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+
+        await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Show less'), findsOneWidget);
+        expect(find.text('CS 1008'), findsOneWidget);
+        expect(find.text('Add New'), findsOneWidget);
+
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Show all (8)'), findsOneWidget);
+        expect(find.text('CS 1008'), findsNothing);
+      },
+    );
+
+    testWidgets(
       'Professor filters by section and confirms multiple-section enrollment',
       (tester) async {
         final course = await repo.createCourse(

@@ -8,6 +8,7 @@ import 'package:taptrack/data/models/models.dart';
 import 'package:taptrack/data/repositories/taptrack_repository.dart';
 import 'package:taptrack/ui/screens/course_folder_screen.dart';
 import 'package:taptrack/ui/widgets/profile_avatar.dart';
+import 'package:taptrack/ui/widgets/taptrack_brand_mark.dart';
 
 /// Home dashboard leading with urgent Today's Overview above Course Folders.
 class HomeScreen extends StatefulWidget {
@@ -576,12 +577,11 @@ class _TapTrackMark extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.contactless_rounded,
+            TapTrackLogo(
               color: colors.textPrimary,
-              size: 21,
+              size: 22,
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 5),
             Text(
               'TapTrack',
               style: TextStyle(

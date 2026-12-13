@@ -1,22 +1,21 @@
 <div align="center">
-  <img src="docs/readme/logo.png" alt="TapTrack logo" width="120" height="120" />
-  <h1>TapTrack</h1>
-  <p><strong>Class attendance with one tap of a school ID.</strong></p>
-  <p>
-    <img src="https://img.shields.io/badge/version-1.0.2-FF5A1F" alt="Version 1.0.2" />
-    <img src="https://img.shields.io/badge/Flutter-Dart-02569B?logo=flutter&logoColor=white" alt="Built with Flutter and Dart" />
-    <img src="https://img.shields.io/badge/Android-7.0%2B-34A853?logo=android&logoColor=white" alt="Android 7.0 or newer" />
-    <img src="https://img.shields.io/badge/works-offline-2F6FED" alt="Works offline" />
-  </p>
-  <p>
-    <a href="#sustainable-development-goals">SDGs</a> &nbsp;|&nbsp;
-    <a href="#how-it-works">How it works</a> &nbsp;|&nbsp;
-    <a href="#features">Features</a> &nbsp;|&nbsp;
-    <a href="#install">Install</a> &nbsp;|&nbsp;
-    <a href="#for-developers">For developers</a> &nbsp;|&nbsp;
-    <a href="#team">Team</a>
-  </p>
+  <img src="docs/readme/banner.png" alt="TapTrack: class attendance with one tap of a school ID" width="100%" />
+  <br /><br />
+  <a href="https://github.com/manalogadiel/taptrack/releases/latest"><img src="https://img.shields.io/badge/Download_APK-v1.0.2-FF5A1F?style=for-the-badge&logo=android&logoColor=white" alt="Download the APK, version 1.0.2" /></a>
+  <img src="https://img.shields.io/badge/Flutter-231C19?style=for-the-badge&logo=flutter&logoColor=white" alt="Built with Flutter" />
+  <img src="https://img.shields.io/badge/NFC-231C19?style=for-the-badge&logo=nfc&logoColor=white" alt="Uses NFC" />
+  <img src="https://img.shields.io/badge/Works_offline-231C19?style=for-the-badge" alt="Works offline" />
+  <br /><br />
+  <a href="#sustainable-development-goals"><b>SDGs</b></a> &nbsp;&middot;&nbsp;
+  <a href="#what-is-taptrack"><b>About</b></a> &nbsp;&middot;&nbsp;
+  <a href="#how-it-works"><b>How it works</b></a> &nbsp;&middot;&nbsp;
+  <a href="#features"><b>Features</b></a> &nbsp;&middot;&nbsp;
+  <a href="#install"><b>Install</b></a> &nbsp;&middot;&nbsp;
+  <a href="#team"><b>Team</b></a> &nbsp;&middot;&nbsp;
+  <a href="#for-developers"><b>For developers</b></a>
 </div>
+
+<br />
 
 ## Sustainable Development Goals
 
@@ -48,8 +47,8 @@ TapTrack is a mobile app that replaces the paper attendance sheet. The professor
 It does not need internet in the classroom.
 
 <div align="center">
-  <img src="docs/readme/nfc-tap.gif" alt="Illustration of a school ID tapping a phone, then the phone showing Marked Present" width="680" />
-  <br />
+  <img src="docs/readme/nfc-tap.gif" alt="Illustration of a school ID tapping a phone, then the phone showing Marked Present" width="100%" />
+  <br /><br />
   <sub>Illustration of an ID tap. Names and numbers are samples.</sub>
 </div>
 
@@ -65,29 +64,42 @@ It does not need internet in the classroom.
 
 ## How it works
 
-| Step | What happens |
-| :---: | :--- |
-| **1** | The professor picks a class and starts attendance. |
-| **2** | Students tap their school ID on the back of the professor's phone. |
-| **3** | The app finds who owns the card and marks them present or late. |
-| **4** | The professor ends the session. Anyone who did not check in is marked absent, and the PDF is ready. |
+<table>
+  <tr>
+    <td width="25%" align="center" valign="top"><img src="docs/readme/step-1.png" alt="Step 1" width="100%" /><br /><b>Start the class</b><br />The professor picks a class and starts attendance.</td>
+    <td width="25%" align="center" valign="top"><img src="docs/readme/step-2.png" alt="Step 2" width="100%" /><br /><b>Tap the ID</b><br />Students tap their school ID on the back of the phone.</td>
+    <td width="25%" align="center" valign="top"><img src="docs/readme/step-3.png" alt="Step 3" width="100%" /><br /><b>Get marked</b><br />The app finds the student and marks them present or late.</td>
+    <td width="25%" align="center" valign="top"><img src="docs/readme/step-4.png" alt="Step 4" width="100%" /><br /><b>Get the PDF</b><br />Ending the session marks the rest absent. The PDF is ready.</td>
+  </tr>
+</table>
 
 ### What the app does on each tap
 
 ```mermaid
 flowchart TD
     A([Student taps ID]) --> B[Read the card number]
-    B --> C{Is the card registered?}
+    B --> C{{Is the card registered?}}
     C -- No --> D[Professor fills in a short form]
     D --> F
-    C -- Yes --> E{Already checked in?}
+    C -- Yes --> E{{Already checked in?}}
     E -- Yes --> G[Show: Already checked in]
-    E -- No --> F{Within the grace period?}
+    E -- No --> F{{Within the grace period?}}
     F -- Yes --> H[Mark present]
     F -- No --> I[Mark late]
+    classDef step fill:#FFEDE3,stroke:#FF5A1F,color:#26201D
+    classDef ask fill:#FFFFFF,stroke:#FF5A1F,color:#26201D
+    classDef good fill:#1A7F45,stroke:#1A7F45,color:#FFFFFF
+    classDef warn fill:#F5C542,stroke:#C99A1A,color:#26201D
+    class A,B,D,G step
+    class C,E,F ask
+    class H good
+    class I warn
 ```
 
-The grace period is 15 minutes by default. TapTrack only **reads** the card number. It never writes to the ID, so the card still works anywhere else the school uses it.
+The grace period is 15 minutes by default.
+
+> [!NOTE]
+> TapTrack only **reads** the card number. It never writes to the ID, so the card still works anywhere else the school uses it.
 
 ### Three ways to check in
 
@@ -143,9 +155,29 @@ The grace period is 15 minutes by default. TapTrack only **reads** the card numb
 | **To scan QR codes** | A camera |
 | **Internet** | Only for syncing registrations and schedules between phones |
 
+## Known limits
+
+- **iPhone:** iPhones cannot read MIFARE Classic cards, the type used by the school ID we tested. Use the QR code instead.
+- **Card check:** TapTrack knows the card, not the person holding it. The professor should still look at who is tapping.
+- **Backup:** Attendance records are not backed up online. Share or save the PDFs you need before removing the app.
+
+## Team
+
+<table>
+  <tr>
+    <td width="20%" align="center" valign="top"><a href="https://github.com/manalogadiel"><img src="docs/readme/team/gadiel.png" alt="Gadiel Gospel L. Manalo" width="120" /></a><br /><b>Gadiel Gospel L. Manalo</b><br />Group Leader and Lead Developer</td>
+    <td width="20%" align="center" valign="top"><a href="https://github.com/C4-H6-O5"><img src="docs/readme/team/mhalik.png" alt="Mhalik B. Perez" width="120" /></a><br /><b>Mhalik B. Perez</b><br />UI/UX Designer and Frontend Developer</td>
+    <td width="20%" align="center" valign="top"><img src="docs/readme/team/rejc.png" alt="Rejc C. Guillo" width="120" /><br /><b>Rejc C. Guillo</b><br />Backend, Database, and Security Developer</td>
+    <td width="20%" align="center" valign="top"><img src="docs/readme/team/vhenise.png" alt="Vhenise Rich Cole L. Bulaon" width="120" /><br /><b>Vhenise Rich Cole L. Bulaon</b><br />Manual QA Tester and Documentation Lead</td>
+    <td width="20%" align="center" valign="top"><img src="docs/readme/team/iah.png" alt="Iah Shanelle E. Velasco" width="120" /><br /><b>Iah Shanelle E. Velasco</b><br />Automated QA Tester</td>
+  </tr>
+</table>
+
 ## For developers
 
-### Tech stack
+<details>
+<summary><b>Tech stack</b></summary>
+<br />
 
 | Part | Built with |
 | :--- | :--- |
@@ -155,6 +187,8 @@ The grace period is 15 minutes by default. TapTrack only **reads** the card numb
 | QR codes | `qr_flutter`, `mobile_scanner` |
 | PDF | `pdf`, `printing`, `share_plus` |
 | Online sync (optional) | Cloudflare Workers and D1 |
+
+</details>
 
 ### How the parts connect
 
@@ -168,6 +202,10 @@ flowchart LR
     C -. registration .-> P
     P -. schedules .-> C
     C -. schedules .-> S
+    classDef main fill:#FF5A1F,stroke:#D93C05,color:#26201D
+    classDef part fill:#FFEDE3,stroke:#FF5A1F,color:#26201D
+    class P main
+    class ID,S,DB,PDF,C part
 ```
 
 Solid lines work offline. Dotted lines need internet. Attendance records stay on the professor's phone.
@@ -194,7 +232,9 @@ flutter run
 
 The app works without the sync server. To set one up, follow the [cloud guide](cloud/README.md).
 
-### Project folders
+<details>
+<summary><b>Project folders</b></summary>
+<br />
 
 | Folder | What is inside |
 | :--- | :--- |
@@ -206,7 +246,11 @@ The app works without the sync server. To set one up, follow the [cloud guide](c
 | [`test`](test) | Automated tests |
 | [`docs`](docs) | Design spec, plans and README images |
 
-### Security
+</details>
+
+<details>
+<summary><b>Security</b></summary>
+<br />
 
 | What | How it is handled |
 | :--- | :--- |
@@ -216,22 +260,8 @@ The app works without the sync server. To set one up, follow the [cloud guide](c
 | Double taps | One attendance record per student per session |
 | Professor sync access | Each phone must be approved before it can download registrations |
 
-## Known limits
-
-- **iPhone:** iPhones cannot read MIFARE Classic cards, the type used by the school ID we tested. Use the QR code instead.
-- **Card check:** TapTrack knows the card, not the person holding it. The professor should still look at who is tapping.
-- **Backup:** Attendance records are not backed up online. Share or save the PDFs you need before removing the app.
-
-## Team
-
-| Name | Role |
-| :--- | :--- |
-| **Gadiel Gospel L. Manalo** | Group Leader and Lead Developer |
-| **Mhalik B. Perez** | UI/UX Designer and Frontend Developer |
-| **Rejc C. Guillo** | Backend, Database, and Security Developer |
-| **Vhenise Rich Cole L. Bulaon** | Manual QA Tester and Documentation Lead |
-| **Iah Shanelle E. Velasco** | Automated QA Tester |
+</details>
 
 <div align="center">
-  <sub>SDG icons are from the <a href="https://www.un.org/sustainabledevelopment/">United Nations Sustainable Development Goals</a>. The content of this project has not been approved by the United Nations and does not reflect its views.</sub>
+  SDG icons are from the <a href="https://www.un.org/sustainabledevelopment/">United Nations Sustainable Development Goals</a>. The content of this project has not been approved by the United Nations and does not reflect its views.
 </div>

@@ -193,7 +193,7 @@ The grace period is 15 minutes by default.
 ### How the parts connect
 
 ```mermaid
-flowchart LR
+flowchart TD
     ID[School ID] -- NFC --> P
     S[Student phone] -- QR code --> P[Professor phone]
     P --> DB[(SQLite on the phone)]
